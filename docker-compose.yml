@@ -1,7 +1,9 @@
+# Runs the published image — no build step.
+# To build from the working tree instead:
+#   docker compose -f docker-compose-dev.yml up -d --build
 services:
   promptgallery:
-    build: .
-    image: nakedzombie/sdpromptlibrary
+    image: nakedzombie/sdpromptlibrary:latest
     ports:
       # Configured via .env (see .env.example); defaults shown here.
       - "${HOST_PORT:-3000}:3000"
