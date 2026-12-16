@@ -1,0 +1,1 @@
+This txt has no matching image in the SAME directory (sub/city.png must not use it).

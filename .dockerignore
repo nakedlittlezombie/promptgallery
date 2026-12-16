@@ -1,0 +1,16 @@
+node_modules
+data
+testdata
+design-screens
+vendor
+scripts
+styles
+tailwind.config.js
+design.md
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+.git
+.env
+*.log

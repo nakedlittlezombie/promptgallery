@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PromptGallery — Archival Prompt &amp; Image Curations</title>
+  <script>
+    // Apply saved theme before first paint (no flash).
+    try { if (localStorage.getItem('promptgallery-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/app.css">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+</head>
+<body class="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body transition-colors duration-state-change ease-state-change">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Persistent Top Bar -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+      <div class="max-w-[1440px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <!-- Brand -->
+        <button
+          id="brand-home-btn"
+          type="button"
+          class="flex items-center gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded"
+        >
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_library</span>
+          </span>
+          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PromptGallery</span>
+        </button>
+
+        <!-- Search + Actions -->
+        <div class="flex items-center gap-gutter-sm md:gap-gutter-md">
+          <!-- COMPONENT: searchbar-standard (desktop) -->
+          <form
+            id="gallery-search-form"
+            data-component-id="searchbar-standard"
+            data-component-type="searchbar"
+            data-component-variant="standard"
+            role="search"
+            class="hidden sm:flex items-center w-64 md:w-80 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden"
+          >
+            <input
+              id="search-input-01"
+              type="search"
+              aria-label="Filter prompts or filenames"
+              placeholder="Filter prompts or filenames..."
+              class="w-full border-0 bg-transparent px-gutter-md py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0"
+            />
+            <button
+              type="submit"
+              aria-label="Submit search"
+              class="inline-flex items-center justify-center px-gutter-sm py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+            </button>
+          </form>
+
+          <!-- Hidden Directory Input -->
+          <input
+            id="directory-input"
+            type="file"
+            webkitdirectory
+            directory
+            multiple
+            class="sr-only"
+          />
+
+          <!-- COMPONENT: button-primary -->
+          <button
+            id="upload-dir-btn"
+            data-component-id="button-primary"
+            data-component-type="button"
+            data-component-variant="primary"
+            type="button"
+            class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">Upload<span class="hidden sm:inline"> directory</span></span>
+          </button>
+
+          <!-- COMPONENT: button-icon (Theme Toggle) -->
+          <button
+            id="theme-toggle-btn"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            type="button"
+            aria-label="Toggle dark and light mode"
+            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
+
+      <!-- VIEW 1: GALLERY GRID -->
+      <section id="gallery-view" aria-labelledby="gallery-heading">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 id="gallery-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
+              Prompt archive
+            </h1>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.
+            </p>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+              0 items
+            </span>
+          </div>
+        </div>
+
+        <!-- Mobile searchbar (design: PromptGalleryMobile) -->
+        <form
+          id="gallery-search-form-mobile"
+          data-component-id="searchbar-standard"
+          data-component-type="searchbar"
+          data-component-variant="standard"
+          role="search"
+          class="sm:hidden mb-gutter-md flex items-center w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden"
+        >
+          <input
+            id="search-input-mobile"
+            type="search"
+            aria-label="Filter prompts or filenames"
+            placeholder="Filter prompts or filenames..."
+            class="w-full border-0 bg-transparent px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0"
+          />
+          <button
+            type="submit"
+            aria-label="Submit search"
+            class="inline-flex items-center justify-center px-gutter-sm py-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+          </button>
+        </form>
+
+        <!-- Status / Upload progress banner (hidden by default) -->
+        <div
+          id="upload-status-banner"
+          hidden
+          class="mb-gutter-lg px-gutter-md py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-gutter-sm"
+        >
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span id="upload-status-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">sync</span>
+              <span id="upload-status-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md"></span>
+            </div>
+            <div class="flex items-center gap-gutter-md">
+              <span id="upload-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
+              <button id="dismiss-status-btn" type="button" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span data-design-text-token="label-sm">Dismiss</span>
+              </button>
+            </div>
+          </div>
+          <div
+            id="upload-progress-track"
+            role="progressbar"
+            aria-label="Upload progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
+          >
+            <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+          </div>
+        </div>
+
+        <!-- Thumbnail Grid -->
+        <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <!-- Empty state -->
+        <div id="gallery-empty" hidden class="py-section text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[36px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">image_search</span>
+          <p id="gallery-empty-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">No matching prompts</p>
+          <p id="gallery-empty-text" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Try clearing the filter or uploading a new directory.</p>
+        </div>
+      </section>
+
+      <!-- VIEW 2: DETAIL VIEW -->
+      <section id="detail-view" hidden aria-labelledby="detail-title">
+        <!-- Contextual Back Header -->
+        <div class="flex items-center justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center gap-gutter-md min-w-0">
+            <!-- COMPONENT: button-with-icon -->
+            <button
+              id="back-to-gallery-btn"
+              data-component-id="button-with-icon"
+              data-component-type="button"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-lg">Back to gallery</span>
+            </button>
+            <div class="flex flex-col min-w-0">
+              <h1 id="detail-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="headline-md">
+                —
+              </h1>
+              <span id="detail-subtitle" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                —
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Column Split Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Left: Primary Image -->
+          <div class="lg:col-span-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
+            <div class="bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center p-gutter-md">
+              <img
+                id="detail-image"
+                src=""
+                alt="Selected gallery artwork"
+                class="w-full max-h-[560px] object-contain rounded-sm"
+              />
+            </div>
+            <div class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+              <span id="detail-dimensions" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                —
+              </span>
+              <span id="detail-filesize" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                —
+              </span>
+            </div>
+          </div>
+
+          <!-- Right: Prompt Codeblock + Copy + Extra Images Upload & Thumbnails -->
+          <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+            <!-- Prompt Codeblock Card -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
+              <div class="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs min-w-0">
+                  <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">description</span>
+                  <span id="detail-txt-filename" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="mono-sm">
+                    Prompt
+                  </span>
+                </div>
+                <button
+                  id="copy-prompt-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                >
+                  <span id="copy-prompt-icon" class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                  <span id="copy-prompt-label" data-design-text-token="label-sm">Copy</span>
+                </button>
+              </div>
+              <pre class="p-gutter-md m-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest"><code id="detail-prompt-text" data-design-text-token="mono-md"></code></pre>
+            </div>
+
+            <!-- Extra Images Upload & Thumbnails Under the Text -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-md flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+                    Extra images
+                  </h2>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+                    Click any thumbnail to inspect generation details via sdpromptreader.
+                  </p>
+                </div>
+                <input
+                  id="extra-images-input"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  class="sr-only"
+                />
+                <button
+                  id="add-extra-images-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shrink-0 transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_photo_alternate</span>
+                  <span data-design-text-token="label-sm">Add images</span>
+                </button>
+              </div>
+
+              <!-- Dropzone -->
+              <div
+                id="extra-dropzone"
+                class="rounded border border-dashed border-light-outline dark:border-dark-outline bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-center cursor-pointer transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary"
+              >
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+                  Drop PNG/JPG renders here or click "Add images" to parse SD metadata
+                </p>
+              </div>
+
+              <!-- Extra Images Thumbnail Strip -->
+              <div id="extra-thumbnails-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-gutter-sm">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Lightbox Modal: sdpromptreader Generation Details -->
+    <!-- COMPONENT: modal-standard -->
+    <dialog
+      id="sd-metadata-modal"
+      data-component-id="modal-standard"
+      data-component-type="modal"
+      data-component-variant="standard"
+      aria-labelledby="modal-standard-01-title"
+      aria-describedby="modal-standard-01-desc modal-standard-01-body"
+      class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-5xl w-[95vw] shadow-2xl"
+    >
+      <header class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex flex-col min-w-0">
+          <h2 id="modal-standard-01-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">
+            Generation details
+          </h2>
+          <p id="modal-standard-01-desc" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">
+            sdpromptreader · PNG chunk inspector
+          </p>
+        </div>
+        <button
+          id="modal-close-icon-btn"
+          type="button"
+          aria-label="Close dialog"
+          class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+        >
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <div id="modal-standard-01-body" class="p-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-lg items-start max-h-[75vh] overflow-y-auto">
+        <!-- Left: Full-size floating image -->
+        <div class="md:col-span-6 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex items-center justify-center">
+          <img
+            id="modal-image"
+            src=""
+            alt="Extra variation full preview"
+            class="w-full max-h-[460px] object-contain rounded-sm"
+          />
+        </div>
+
+        <!-- Right: sdpromptreader parsed fields -->
+        <div class="md:col-span-6 flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Positive prompt</span>
+              <button
+                id="modal-copy-positive-btn"
+                type="button"
+                class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                <span id="modal-copy-positive-label" data-design-text-token="label-sm">Copy</span>
+              </button>
+            </div>
+            <pre class="p-gutter-sm m-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-wrap break-words"><code id="modal-positive-prompt" data-design-text-token="mono-sm"></code></pre>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Negative prompt</span>
+            <pre class="p-gutter-sm m-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap break-words"><code id="modal-negative-prompt" data-design-text-token="mono-sm"></code></pre>
+          </div>
+
+          <!-- Tabular Generation Parameters -->
+          <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs">
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Model</span>
+              <span id="modal-meta-model" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Sampler</span>
+              <span id="modal-meta-sampler" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Steps / CFG</span>
+              <span id="modal-meta-steps-cfg" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Seed</span>
+              <span id="modal-meta-seed" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Size</span>
+              <span id="modal-meta-size" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Reader format</span>
+              <span id="modal-meta-format" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <button
+          id="modal-close-footer-btn"
+          type="button"
+          class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+        >
+          <span data-design-text-token="label-lg">Close</span>
+        </button>
+        <button
+          id="modal-copy-all-btn"
+          type="button"
+          class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
+        >
+          <span id="modal-copy-all-label" data-design-text-token="label-lg">Copy all parameters</span>
+        </button>
+      </footer>
+    </dialog>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

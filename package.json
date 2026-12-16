@@ -1,0 +1,21 @@
+{
+  "name": "promptgallery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PromptGallery — import a directory of images with matching .txt descriptions, browse the gallery, and inspect SD generation metadata of extra renders.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:css": "tailwindcss -c tailwind.config.js -i styles/input.css -o public/app.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i styles/input.css -o public/app.css --watch"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "exifr": "^7.1.3",
+    "multer": "^2.0.2",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}

@@ -1,0 +1,321 @@
+'use strict';
+
+const express = require('express');
+const multer = require('multer');
+const sharp = require('sharp');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
+
+const { Store } = require('./lib/store');
+const { parseSdMetadata } = require('./lib/sdmeta');
+
+const PORT = Number(process.env.PORT) || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
+const ITEMS_DIR = path.join(MEDIA_DIR, 'items');
+const THUMBS_DIR = path.join(MEDIA_DIR, 'thumbs');
+const EXTRAS_DIR = path.join(MEDIA_DIR, 'extras');
+const EXTRA_THUMBS_DIR = path.join(MEDIA_DIR, 'extra-thumbs');
+const TMP_DIR = path.join(DATA_DIR, 'tmp');
+
+const PRIMARY_MAX_EDGE = 1280;   // resized image shown in the detail view
+const THUMB_MAX_EDGE = 512;      // gallery card thumbnails
+const EXTRA_THUMB_EDGE = 320;    // extra-image thumbnails
+const JPEG_QUALITY = 82;
+const THUMB_JPEG_QUALITY = 80;
+
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff']);
+const MIME_EXTS = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/bmp': '.bmp',
+  'image/avif': '.avif',
+  'image/tiff': '.tiff',
+};
+
+for (const dir of [DATA_DIR, MEDIA_DIR, ITEMS_DIR, THUMBS_DIR, EXTRAS_DIR, EXTRA_THUMBS_DIR, TMP_DIR]) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+const store = new Store(path.join(DATA_DIR, 'library.json'));
+
+const dirUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, TMP_DIR),
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + path.extname(safeName(file.originalname) || '')),
+  }),
+  limits: { fileSize: 64 * 1024 * 1024, files: 5000 },
+  // Keep the browser-sent relative path (webkitdirectory) so we can pair
+  // image + .txt within the same subdirectory.
+  preservePath: true,
+}).any();
+
+const extraUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 64 * 1024 * 1024, files: 100 },
+}).any();
+
+/** Browsers send UTF-8 filenames; busboy decodes them as latin1 by default. */
+function safeName(name) {
+  if (!name) return '';
+  let out = String(name).replace(/\\/g, '/');
+  if (/[\u0080-\u00ff]/.test(out)) {
+    const round = Buffer.from(out, 'latin1').toString('utf8');
+    if (!round.includes('\uFFFD')) out = round;
+  }
+  return path.posix.normalize(out).replace(/^(?:\.\.\/)+/, '');
+}
+
+function stemOf(base) {
+  return base.replace(/\.[^.]+$/, '');
+}
+
+function extOf(name) {
+  return path.posix.extname(String(name || '')).toLowerCase();
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return '—';
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function writeResized(buf, outPath, maxEdge, quality) {
+  const resized = await sharp(buf)
+    .rotate()
+    .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
+    .toBuffer({ resolveWithObject: true });
+  const meta = await sharp(resized.data).metadata();
+  const hasAlpha = meta.hasAlpha !== undefined ? meta.hasAlpha : meta.channels >= 4;
+  const out = hasAlpha ? outPath.replace(/\.[^.]+$/, '') + '.png' : outPath.replace(/\.[^.]+$/, '') + '.jpg';
+  if (hasAlpha) {
+    await sharp(resized.data).png({ compressionLevel: 9 }).toFile(out);
+  } else {
+    await sharp(resized.data).jpeg({ quality }).toFile(out);
+  }
+  return {
+    file: out,
+    ext: path.extname(out),
+    width: resized.info.width,
+    height: resized.info.height,
+    bytes: (await fsp.stat(out)).size,
+  };
+}
+
+function publicExtra(extra) {
+  return {
+    id: extra.id,
+    name: extra.name,
+    bytes: extra.bytes,
+    thumbUrl: extra.thumbUrl,
+    imageUrl: extra.imageUrl,
+    sdFormat: extra.sdMeta ? extra.sdMeta.format : 'No embedded metadata',
+    hasMeta: !!(extra.sdMeta && (extra.sdMeta.positive || extra.sdMeta.negative || extra.sdMeta.sampler)),
+  };
+}
+
+function publicItem(item, { withSdMeta = false } = {}) {
+  return {
+    id: item.id,
+    imageName: item.imageName,
+    sourcePath: item.sourcePath,
+    txtName: item.txtName,
+    prompt: item.prompt,
+    width: item.width,
+    height: item.height,
+    bytes: item.bytes,
+    bytesLabel: formatBytes(item.bytes),
+    createdAt: item.createdAt,
+    thumbUrl: '/media/thumbs/' + item.id + item.ext,
+    imageUrl: '/media/items/' + item.id + item.ext,
+    extras: item.extras.map((x) => {
+      const pub = publicExtra(x);
+      if (withSdMeta) pub.sdMeta = x.sdMeta;
+      return pub;
+    }),
+  };
+}
+
+const app = express();
+app.disable('x-powered-by');
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use('/media', express.static(MEDIA_DIR, { maxAge: '1h', index: false, fallthrough: false }));
+
+app.get('/api/health', (req, res) => res.json({ ok: true, items: store.data.items.length }));
+
+app.get('/api/items', (req, res) => {
+  res.json(store.data.items.map((item) => publicItem(item)));
+});
+
+app.get('/api/items/:id', (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  res.json(publicItem(item, { withSdMeta: true }));
+});
+
+/**
+ * Directory upload: pairs every image with a same-stem .txt from the same
+ * directory, resizes the image, and stores it in the library.
+ */
+app.post('/api/upload', dirUpload, async (req, res) => {
+  const files = req.files || [];
+  const result = { imported: 0, withDescription: 0, skipped: [], errors: [] };
+
+  const entries = files.map((f) => {
+    const name = safeName(f.originalname) || f.filename;
+    const base = path.posix.basename(name);
+    const dir = path.posix.dirname(name);
+    const ext = extOf(base);
+    return {
+      tmpPath: f.path,
+      name,
+      base,
+      ext,
+      stem: stemOf(base).toLowerCase(),
+      dir: (dir === '.' ? '' : dir).toLowerCase(),
+      isTxt: ext === '.txt',
+      isImage: IMAGE_EXTS.has(ext),
+    };
+  });
+
+  const txtByKey = new Map();
+  for (const e of entries) {
+    if (e.isTxt) txtByKey.set(e.dir + '/' + e.stem, e);
+  }
+
+  for (const e of entries) {
+    if (!e.isImage) continue; // .txt and unknown files are consumed below
+    try {
+      const buf = await fsp.readFile(e.tmpPath);
+      const id = crypto.randomUUID();
+      const primary = await writeResized(buf, path.join(ITEMS_DIR, id), PRIMARY_MAX_EDGE, JPEG_QUALITY);
+      await writeResized(buf, path.join(THUMBS_DIR, id), THUMB_MAX_EDGE, THUMB_JPEG_QUALITY);
+
+      const txt = txtByKey.get(e.dir + '/' + e.stem);
+      let prompt = '';
+      let txtName = null;
+      if (txt) {
+        try {
+          prompt = (await fsp.readFile(txt.tmpPath, 'utf8')).trim();
+          txtName = txt.base;
+        } catch (_) { /* unreadable txt: import image without description */ }
+      }
+
+      store.data.items.unshift({
+        id,
+        imageName: e.base,
+        sourcePath: e.name,
+        txtName,
+        prompt,
+        ext: primary.ext,
+        width: primary.width,
+        height: primary.height,
+        bytes: primary.bytes,
+        createdAt: new Date().toISOString(),
+        extras: [],
+      });
+      result.imported++;
+      if (txtName && prompt) result.withDescription++;
+    } catch (err) {
+      result.errors.push({ file: e.name, error: err.message || String(err) });
+    } finally {
+      await fsp.unlink(e.tmpPath).catch(() => {});
+    }
+  }
+
+  for (const e of entries) {
+    if (!e.isImage) {
+      // .txt files are description candidates; anything else is noise.
+      if (!e.isTxt) result.skipped.push({ file: e.name, reason: 'Not an image or .txt description' });
+      await fsp.unlink(e.tmpPath).catch(() => {});
+    }
+  }
+
+  await store.save();
+  res.json(result);
+});
+
+/** Attach extra images (kept original so SD metadata survives) to an item. */
+app.post('/api/items/:id/extras', extraUpload, async (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+
+  const created = [];
+  const errors = [];
+
+  for (const f of req.files || []) {
+    const name = safeName(f.originalname) || 'extra';
+    try {
+      if (!f.mimetype || !f.mimetype.startsWith('image/')) {
+        errors.push({ file: name, error: 'Not an image file' });
+        continue;
+      }
+      const buf = f.buffer;
+      const id = crypto.randomUUID();
+      const ext = MIME_EXTS[f.mimetype] || extOf(name) || '.img';
+
+      // Store the original bytes untouched — resizing would strip the
+      // PNG/EXIF chunks sdpromptreader parses.
+      const origPath = path.join(EXTRAS_DIR, id + ext);
+      await fsp.writeFile(origPath, buf);
+
+      let thumbUrl = null;
+      try {
+        const thumb = await sharp(buf)
+          .rotate()
+          .resize({ width: EXTRA_THUMB_EDGE, height: EXTRA_THUMB_EDGE, fit: 'inside', withoutEnlargement: true })
+          .toBuffer({ resolveWithObject: true });
+        const tExt = thumb.info.format === 'png' ? '.png' : '.jpg';
+        const tPath = path.join(EXTRA_THUMBS_DIR, id + tExt);
+        if (tExt === '.png') await sharp(thumb.data).png({ compressionLevel: 9 }).toFile(tPath);
+        else await sharp(thumb.data).jpeg({ quality: THUMB_JPEG_QUALITY }).toFile(tPath);
+        thumbUrl = '/media/extra-thumbs/' + id + tExt;
+      } catch (_) { /* thumbnail is optional */ }
+
+      const sdMeta = await parseSdMetadata(buf, name);
+      const extra = {
+        id,
+        name: path.posix.basename(name),
+        ext,
+        bytes: buf.length,
+        thumbUrl,
+        imageUrl: '/media/extras/' + id + ext,
+        sdMeta,
+        createdAt: new Date().toISOString(),
+      };
+      item.extras.unshift(extra);
+      created.push(publicExtra(extra));
+    } catch (err) {
+      errors.push({ file: name, error: err.message || String(err) });
+    }
+  }
+
+  await store.save();
+  res.json({ created, errors });
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 64 MB)' : err.message });
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+async function main() {
+  await store.load();
+  app.listen(PORT, () => {
+    console.log(`PromptGallery running at http://localhost:${PORT} (${store.data.items.length} items in library)`);
+  });
+}
+
+main().catch((err) => {
+  console.error('Failed to start PromptGallery:', err);
+  process.exit(1);
+});

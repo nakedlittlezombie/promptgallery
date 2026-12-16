@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PromptGallery — Archival Prompt &amp; Image Curations</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    dialog::backdrop {
+      background: rgba(12, 14, 18, 0.72);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body transition-colors duration-state-change ease-state-change">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Persistent Top Bar -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+      <div class="max-w-[1440px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <!-- Brand -->
+        <button
+          id="brand-home-btn"
+          type="button"
+          class="flex items-center gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded"
+        >
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_library</span>
+          </span>
+          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PromptGallery</span>
+        </button>
+
+        <!-- Actions -->
+        <div class="flex items-center gap-gutter-sm">
+          <!-- Hidden Directory Input -->
+          <input
+            id="directory-input"
+            type="file"
+            webkitdirectory
+            directory
+            multiple
+            class="sr-only"
+          />
+
+          <!-- COMPONENT: button-primary -->
+          <button
+            id="upload-dir-btn"
+            data-component-id="button-primary"
+            data-component-type="button"
+            data-component-variant="primary"
+            type="button"
+            class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary shrink-0"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-sm">Upload</span>
+          </button>
+
+          <!-- COMPONENT: button-icon (Theme Toggle) -->
+          <button
+            id="theme-toggle-btn"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            type="button"
+            aria-label="Toggle dark and light mode"
+            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary shrink-0"
+          >
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-md py-gutter-md">
+
+      <!-- VIEW 1: GALLERY GRID -->
+      <section id="gallery-view" aria-labelledby="gallery-heading">
+        <div class="flex items-start justify-between gap-gutter-sm mb-gutter-md">
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <h1 id="gallery-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-md">
+              Prompt archive
+            </h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Tap any card to inspect prompts and extra images.
+            </p>
+          </div>
+          <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">
+            6 items
+          </span>
+        </div>
+
+        <!-- Mobile Searchbar -->
+        <!-- COMPONENT: searchbar-standard -->
+        <form
+          id="gallery-search-form"
+          data-component-id="searchbar-standard"
+          data-component-type="searchbar"
+          data-component-variant="standard"
+          role="search"
+          class="mb-gutter-md flex items-center w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden"
+        >
+          <input
+            id="search-input-01"
+            type="search"
+            aria-label="Filter prompts or filenames"
+            placeholder="Filter prompts or filenames..."
+            class="w-full border-0 bg-transparent px-gutter-md py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0"
+          />
+          <button
+            type="submit"
+            aria-label="Submit search"
+            class="inline-flex items-center justify-center px-gutter-sm py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+          </button>
+        </form>
+
+        <!-- Status / Upload progress banner (hidden by default) -->
+        <div
+          id="upload-status-banner"
+          hidden
+          class="mb-gutter-md px-gutter-md py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-gutter-sm"
+        >
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span id="upload-status-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">sync</span>
+              <span id="upload-status-text" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-sm"></span>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              <span id="upload-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
+              <button id="dismiss-status-btn" type="button" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span data-design-text-token="label-sm">Dismiss</span>
+              </button>
+            </div>
+          </div>
+          <div
+            id="upload-progress-track"
+            role="progressbar"
+            aria-label="Upload progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
+          >
+            <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+          </div>
+        </div>
+
+        <!-- Thumbnail Grid -->
+        <div id="gallery-grid" class="grid grid-cols-2 gap-gutter-sm items-stretch">
+          <!-- Populated dynamically by script; initial items rendered immediately on load -->
+        </div>
+
+        <!-- Empty search state -->
+        <div id="gallery-empty" hidden class="py-section text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[36px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">image_search</span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">No matching prompts</p>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Try clearing the filter or uploading a new directory.</p>
+        </div>
+      </section>
+
+      <!-- VIEW 2: DETAIL VIEW -->
+      <section id="detail-view" hidden aria-labelledby="detail-title">
+        <!-- Contextual Back Header -->
+        <div class="flex items-center justify-between gap-gutter-sm mb-gutter-md pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <!-- COMPONENT: button-with-icon -->
+            <button
+              id="back-to-gallery-btn"
+              data-component-id="button-with-icon"
+              data-component-type="button"
+              data-component-variant="with-icon"
+              type="button"
+              class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary shrink-0"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-sm">Back</span>
+            </button>
+            <div class="flex flex-col min-w-0">
+              <h1 id="detail-title" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-md">
+                gallery_brutalist_pavilion.jpg
+              </h1>
+              <span id="detail-subtitle" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                640 × 480
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Column Split Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Left: Primary Image -->
+          <div class="lg:col-span-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
+            <div class="bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center p-gutter-md">
+              <img
+                id="detail-image"
+                src="../../images/gallery_brutalist_pavilion.jpg"
+                alt="Selected gallery artwork"
+                class="w-full max-h-[560px] object-contain rounded-sm"
+              />
+            </div>
+            <div class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+              <span id="detail-dimensions" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                Resized thumbnail: 640 × 480 px
+              </span>
+              <span id="detail-filesize" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+                84 KB
+              </span>
+            </div>
+          </div>
+
+          <!-- Right: Prompt Codeblock + Copy + Extra Images Upload & Thumbnails -->
+          <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+            <!-- Prompt Codeblock Card -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
+              <div class="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">description</span>
+                  <span id="detail-txt-filename" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">
+                    Prompt
+                  </span>
+                </div>
+                <button
+                  id="copy-prompt-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                >
+                  <span id="copy-prompt-icon" class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                  <span id="copy-prompt-label" data-design-text-token="label-sm">Copy</span>
+                </button>
+              </div>
+              <pre class="p-gutter-md m-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest"><code id="detail-prompt-text" data-design-text-token="mono-md"></code></pre>
+            </div>
+
+            <!-- Extra Images Upload & Thumbnails Under the Text -->
+            <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-md flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+                    Extra images
+                  </h2>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+                    Click any thumbnail to inspect generation details via sdpromptreader.
+                  </p>
+                </div>
+                <input
+                  id="extra-images-input"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  class="sr-only"
+                />
+                <button
+                  id="add-extra-images-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shrink-0 transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_photo_alternate</span>
+                  <span data-design-text-token="label-sm">Add images</span>
+                </button>
+              </div>
+
+              <!-- Dropzone -->
+              <div
+                id="extra-dropzone"
+                class="rounded border border-dashed border-light-outline dark:border-dark-outline bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-md text-center cursor-pointer transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary"
+              >
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+                  Drop PNG/JPG renders here or click "Add images" to parse SD metadata
+                </p>
+              </div>
+
+              <!-- Extra Images Thumbnail Strip -->
+              <div id="extra-thumbnails-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-gutter-sm">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Lightbox Modal: sdpromptreader Generation Details -->
+    <!-- COMPONENT: modal-standard -->
+    <dialog
+      id="sd-metadata-modal"
+      data-component-id="modal-standard"
+      data-component-type="modal"
+      data-component-variant="standard"
+      aria-labelledby="modal-standard-01-title"
+      aria-describedby="modal-standard-01-desc modal-standard-01-body"
+      class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-5xl w-[95vw] shadow-2xl"
+    >
+      <header class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex flex-col">
+          <h2 id="modal-standard-01-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+            Generation details
+          </h2>
+          <p id="modal-standard-01-desc" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">
+            sdpromptreader · PNG chunk inspector
+          </p>
+        </div>
+        <button
+          id="modal-close-icon-btn"
+          type="button"
+          aria-label="Close dialog"
+          class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+        >
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <div id="modal-standard-01-body" class="p-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-lg items-start max-h-[75vh] overflow-y-auto">
+        <!-- Left: Full-size floating image -->
+        <div class="md:col-span-6 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-gutter-sm flex items-center justify-center">
+          <img
+            id="modal-image"
+            src="../../images/gallery_brutalist_pavilion.jpg"
+            alt="Extra variation full preview"
+            class="w-full max-h-[460px] object-contain rounded-sm"
+          />
+        </div>
+
+        <!-- Right: sdpromptreader parsed fields -->
+        <div class="md:col-span-6 flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Positive prompt</span>
+              <button
+                id="modal-copy-positive-btn"
+                type="button"
+                class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                <span id="modal-copy-positive-label" data-design-text-token="label-sm">Copy</span>
+              </button>
+            </div>
+            <pre class="p-gutter-sm m-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-wrap break-words"><code id="modal-positive-prompt" data-design-text-token="mono-sm"></code></pre>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Negative prompt</span>
+            <pre class="p-gutter-sm m-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap break-words"><code id="modal-negative-prompt" data-design-text-token="mono-sm"></code></pre>
+          </div>
+
+          <!-- Tabular Generation Parameters -->
+          <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs">
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Model</span>
+              <span id="modal-meta-model" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Sampler</span>
+              <span id="modal-meta-sampler" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Steps / CFG</span>
+              <span id="modal-meta-steps-cfg" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Seed</span>
+              <span id="modal-meta-seed" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Size</span>
+              <span id="modal-meta-size" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm"></span>
+            </div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+              <span class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Reader format</span>
+              <span id="modal-meta-format" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <button
+          id="modal-close-footer-btn"
+          type="button"
+          class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+        >
+          <span data-design-text-token="label-lg">Close</span>
+        </button>
+        <button
+          id="modal-copy-all-btn"
+          type="button"
+          class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
+        >
+          <span id="modal-copy-all-label" data-design-text-token="label-lg">Copy all parameters</span>
+        </button>
+      </footer>
+    </dialog>
+  </div>
+
+  <script>
+    (function () {
+      // Seeded gallery items matching generated local images
+      const galleryItems = [
+        {
+          id: 'pavilion',
+          imageName: 'gallery_brutalist_pavilion.jpg',
+          txtName: 'gallery_brutalist_pavilion.txt',
+          src: '../../images/gallery_brutalist_pavilion.jpg',
+          dimensions: '640 × 480',
+          fileSize: '84 KB',
+          prompt: 'architectural photograph of a brutalist concrete pavilion nestled in a misty pine forest at dawn, soft diffused overcast light, reflections on a still shallow pool, muted emerald and slate tones, 35mm medium format film, Hasselblad 500C/M',
+          extras: [
+            {
+              name: 'pavilion_seed_39184.png',
+              src: '../../images/gallery_brutalist_pavilion.jpg',
+              sdMeta: {
+                positive: 'architectural photograph of a brutalist concrete pavilion nestled in a misty pine forest at dawn, soft diffused overcast light, reflections on a still shallow pool, 35mm medium format film',
+                negative: 'oversaturated, HDR, harsh shadows, people, cars, watermark, blurry',
+                model: 'juggernautXL_v9Rundiffusion',
+                sampler: 'DPM++ 2M Karras',
+                steps: '28',
+                cfg: '6.5',
+                seed: '3918472011',
+                size: '1024 × 768',
+                format: 'A1111 WebUI'
+              }
+            },
+            {
+              name: 'pavilion_mist_v2.png',
+              src: '../../images/gallery_alpine_observatory.jpg',
+              sdMeta: {
+                positive: 'minimalist concrete and copper architectural study in dense morning mist, tranquil water reflection, medium format film grain',
+                negative: 'cartoon, illustration, neon, lowres, text',
+                model: 'realvisxlV40_v40Bakedvae',
+                sampler: 'Euler a',
+                steps: '32',
+                cfg: '5.5',
+                seed: '882014932',
+                size: '1024 × 768',
+                format: 'ComfyUI PNG'
+              }
+            }
+          ]
+        },
+        {
+          id: 'ceramic',
+          imageName: 'gallery_ceramic_still_life.jpg',
+          txtName: 'gallery_ceramic_still_life.txt',
+          src: '../../images/gallery_ceramic_still_life.jpg',
+          dimensions: '640 × 480',
+          fileSize: '72 KB',
+          prompt: 'editorial studio still life of handmade matte celadon ceramic vessels on a travertine stone plinth, directional morning window light casting crisp shadows, warm archival minimalist aesthetic, 85mm lens f/4',
+          extras: [
+            {
+              name: 'celadon_plinth_04.png',
+              src: '../../images/gallery_ceramic_still_life.jpg',
+              sdMeta: {
+                positive: 'editorial studio still life of handmade matte celadon ceramic vessels on a travertine stone plinth, directional morning window light, crisp shadows',
+                negative: 'glossy plastic, clutter, artificial studio flash, text, signature',
+                model: 'flux1-dev-fp8',
+                sampler: 'Euler',
+                steps: '24',
+                cfg: '3.5',
+                seed: '1492038471',
+                size: '1152 × 896',
+                format: 'Forge / Flux'
+              }
+            }
+          ]
+        },
+        {
+          id: 'conservatory',
+          imageName: 'gallery_cybernetic_conservatory.jpg',
+          txtName: 'gallery_cybernetic_conservatory.txt',
+          src: '../../images/gallery_cybernetic_conservatory.jpg',
+          dimensions: '640 × 480',
+          fileSize: '96 KB',
+          prompt: 'atmospheric wide shot of a glasshouse botanical conservatory filled with bioluminescent ferns and brass instruments at twilight, warm amber lanterns contrasting cool dusk sky, cinematic realism, anamorphic lens',
+          extras: [
+            {
+              name: 'conservatory_dusk_01.png',
+              src: '../../images/gallery_cybernetic_conservatory.jpg',
+              sdMeta: {
+                positive: 'glasshouse botanical conservatory filled with bioluminescent ferns and brass instruments at twilight, warm amber lanterns contrasting cool dusk sky',
+                negative: 'daylight, washed out, 3d render, plastic leaves, deformed',
+                model: 'epicrealismXL_v5',
+                sampler: 'DPM++ SDE Karras',
+                steps: '30',
+                cfg: '7.0',
+                seed: '550192837',
+                size: '1216 × 832',
+                format: 'A1111 WebUI'
+              }
+            }
+          ]
+        },
+        {
+          id: 'observatory',
+          imageName: 'gallery_alpine_observatory.jpg',
+          txtName: 'gallery_alpine_observatory.txt',
+          src: '../../images/gallery_alpine_observatory.jpg',
+          dimensions: '640 × 480',
+          fileSize: '78 KB',
+          prompt: 'minimalist copper-clad astronomical observatory perched on a snowy alpine ridge under a clear indigo twilight sky, crisp architectural lines, long exposure photography, tripod shot',
+          extras: [
+            {
+              name: 'alpine_ridge_02.png',
+              src: '../../images/gallery_alpine_observatory.jpg',
+              sdMeta: {
+                positive: 'minimalist copper-clad astronomical observatory perched on a snowy alpine ridge under a clear indigo twilight sky, crisp architectural lines',
+                negative: 'clouds, fog, skiers, power lines, oversharpened',
+                model: 'juggernautXL_v9Rundiffusion',
+                sampler: 'DPM++ 2M Karras',
+                steps: '26',
+                cfg: '6.0',
+                seed: '774102944',
+                size: '1024 × 768',
+                format: 'A1111 WebUI'
+              }
+            }
+          ]
+        },
+        {
+          id: 'synth',
+          imageName: 'gallery_synth_workstation.jpg',
+          txtName: 'gallery_synth_workstation.txt',
+          src: '../../images/gallery_synth_workstation.jpg',
+          dimensions: '640 × 480',
+          fileSize: '91 KB',
+          prompt: 'close-up overhead product photograph of an anodized aluminum modular synthesizer with warm amber LED indicators and braided patch cables on a dark walnut desk, soft diffused studio lighting',
+          extras: [
+            {
+              name: 'modular_patch_07.png',
+              src: '../../images/gallery_synth_workstation.jpg',
+              sdMeta: {
+                positive: 'overhead product photograph of an anodized aluminum modular synthesizer with warm amber LED indicators and braided patch cables on dark walnut desk',
+                negative: 'dust, scratches, neon rainbow, blurry text, distortion',
+                model: 'sd_xl_base_1.0',
+                sampler: 'DPM++ 3M SDE',
+                steps: '35',
+                cfg: '7.5',
+                seed: '991042817',
+                size: '1024 × 768',
+                format: 'ComfyUI PNG'
+              }
+            }
+          ]
+        },
+        {
+          id: 'monolith',
+          imageName: 'gallery_desert_monolith.jpg',
+          txtName: 'gallery_desert_monolith.txt',
+          src: '../../images/gallery_desert_monolith.jpg',
+          dimensions: '640 × 480',
+          fileSize: '69 KB',
+          prompt: 'surreal minimalist landscape of a weathered sandstone arch framing a calm desert salt flat at golden hour, long dramatic shadows, Kodak Portra 400 film grain, subtle atmospheric haze',
+          extras: [
+            {
+              name: 'salt_flat_arch_03.png',
+              src: '../../images/gallery_desert_monolith.jpg',
+              sdMeta: {
+                positive: 'weathered sandstone arch framing a calm desert salt flat at golden hour, long dramatic shadows, Kodak Portra 400 film grain',
+                negative: 'tourists, footprints, vehicles, oversaturated orange, vignette',
+                model: 'realvisxlV40_v40Bakedvae',
+                sampler: 'DPM++ 2M SDE Karras',
+                steps: '25',
+                cfg: '6.0',
+                seed: '204918273',
+                size: '1152 × 896',
+                format: 'A1111 WebUI'
+              }
+            }
+          ]
+        }
+      ];
+
+      let activeItemId = null;
+      let activeExtra = null;
+
+      // DOM refs
+      const galleryView = document.getElementById('gallery-view');
+      const detailView = document.getElementById('detail-view');
+      const galleryGrid = document.getElementById('gallery-grid');
+      const galleryEmpty = document.getElementById('gallery-empty');
+      const galleryCountBadge = document.getElementById('gallery-count-badge');
+      const searchInput = document.getElementById('search-input-01');
+      const searchForm = document.getElementById('gallery-search-form');
+      const directoryInput = document.getElementById('directory-input');
+      const uploadDirBtn = document.getElementById('upload-dir-btn');
+      const uploadStatusBanner = document.getElementById('upload-status-banner');
+      const uploadStatusIcon = document.getElementById('upload-status-icon');
+      const uploadStatusText = document.getElementById('upload-status-text');
+      const uploadProgressPercent = document.getElementById('upload-progress-percent');
+      const uploadProgressTrack = document.getElementById('upload-progress-track');
+      const uploadProgressFill = document.getElementById('upload-progress-fill');
+      const dismissStatusBtn = document.getElementById('dismiss-status-btn');
+      const brandHomeBtn = document.getElementById('brand-home-btn');
+      const themeToggleBtn = document.getElementById('theme-toggle-btn');
+      const themeToggleIcon = document.getElementById('theme-toggle-icon');
+
+      // Detail refs
+      const backToGalleryBtn = document.getElementById('back-to-gallery-btn');
+      const detailTitle = document.getElementById('detail-title');
+      const detailSubtitle = document.getElementById('detail-subtitle');
+      const detailImage = document.getElementById('detail-image');
+      const detailDimensions = document.getElementById('detail-dimensions');
+      const detailFilesize = document.getElementById('detail-filesize');
+      const detailTxtFilename = document.getElementById('detail-txt-filename');
+      const detailPromptText = document.getElementById('detail-prompt-text');
+      const copyPromptBtn = document.getElementById('copy-prompt-btn');
+      const copyPromptIcon = document.getElementById('copy-prompt-icon');
+      const copyPromptLabel = document.getElementById('copy-prompt-label');
+      const extraImagesInput = document.getElementById('extra-images-input');
+      const addExtraImagesBtn = document.getElementById('add-extra-images-btn');
+      const extraDropzone = document.getElementById('extra-dropzone');
+      const extraThumbnailsGrid = document.getElementById('extra-thumbnails-grid');
+
+      // Modal refs
+      const sdModal = document.getElementById('sd-metadata-modal');
+      const modalCloseIconBtn = document.getElementById('modal-close-icon-btn');
+      const modalCloseFooterBtn = document.getElementById('modal-close-footer-btn');
+      const modalImage = document.getElementById('modal-image');
+      const modalTitle = document.getElementById('modal-standard-01-title');
+      const modalDesc = document.getElementById('modal-standard-01-desc');
+      const modalPositivePrompt = document.getElementById('modal-positive-prompt');
+      const modalNegativePrompt = document.getElementById('modal-negative-prompt');
+      const modalMetaModel = document.getElementById('modal-meta-model');
+      const modalMetaSampler = document.getElementById('modal-meta-sampler');
+      const modalMetaStepsCfg = document.getElementById('modal-meta-steps-cfg');
+      const modalMetaSeed = document.getElementById('modal-meta-seed');
+      const modalMetaSize = document.getElementById('modal-meta-size');
+      const modalMetaFormat = document.getElementById('modal-meta-format');
+      const modalCopyPositiveBtn = document.getElementById('modal-copy-positive-btn');
+      const modalCopyPositiveLabel = document.getElementById('modal-copy-positive-label');
+      const modalCopyAllBtn = document.getElementById('modal-copy-all-btn');
+      const modalCopyAllLabel = document.getElementById('modal-copy-all-label');
+
+      // Theme management (safe storage access)
+      function applyTheme(isDark) {
+        document.documentElement.classList.toggle('dark', isDark);
+        themeToggleIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        try {
+          localStorage.setItem('promptgallery-theme', isDark ? 'dark' : 'light');
+        } catch (e) {}
+      }
+
+      try {
+        const saved = localStorage.getItem('promptgallery-theme');
+        if (saved === 'dark') applyTheme(true);
+      } catch (e) {}
+
+      themeToggleBtn.addEventListener('click', function () {
+        applyTheme(!document.documentElement.classList.contains('dark'));
+      });
+
+      // Render Gallery Grid
+      function renderGallery() {
+        const query = (searchInput.value || '').trim().toLowerCase();
+        const filtered = galleryItems.filter(function (item) {
+          if (!query) return true;
+          return (
+            item.imageName.toLowerCase().includes(query) ||
+            item.prompt.toLowerCase().includes(query)
+          );
+        });
+
+        galleryCountBadge.textContent = filtered.length + (filtered.length === 1 ? ' item' : ' items');
+        galleryGrid.innerHTML = '';
+
+        if (filtered.length === 0) {
+          galleryEmpty.hidden = false;
+          return;
+        }
+        galleryEmpty.hidden = true;
+
+        filtered.forEach(function (item) {
+          const card = document.createElement('div');
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('data-component-id', 'card-interactive-2');
+          card.setAttribute('data-component-type', 'card');
+          card.setAttribute('data-component-variant', 'interactive');
+          card.className = 'group h-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden flex flex-col cursor-pointer transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
+
+          const extraThumbsHtml = item.extras.length > 0
+            ? item.extras.slice(0, 5).map(function (extra) {
+                return '<img src="' + extra.src + '" alt="" class="w-8 h-8 rounded-sm object-cover border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shrink-0" />';
+              }).join('') + (item.extras.length > 5
+                ? '<span class="inline-flex items-center justify-center w-8 h-8 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">+' + (item.extras.length - 5) + '</span>'
+                : '')
+            : '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">No extra images</span>';
+
+          card.innerHTML =
+            '<div class="p-gutter-sm flex flex-col gap-gutter-sm">' +
+              '<div class="w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
+                '<img src="' + item.src + '" alt="Gallery artwork" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
+              '</div>' +
+              '<div class="flex items-center gap-gutter-xs overflow-hidden min-h-[32px]">' +
+                extraThumbsHtml +
+              '</div>' +
+            '</div>';
+
+          card.addEventListener('click', function () { openDetail(item.id); });
+          card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openDetail(item.id);
+            }
+          });
+          galleryGrid.appendChild(card);
+        });
+      }
+
+      // Open Detail View
+      function openDetail(itemId) {
+        const item = galleryItems.find(function (x) { return x.id === itemId; });
+        if (!item) return;
+        activeItemId = itemId;
+
+        detailTitle.textContent = item.imageName;
+        detailSubtitle.textContent = item.dimensions;
+        detailImage.src = item.src;
+        detailImage.alt = item.imageName;
+        detailDimensions.textContent = 'Resized thumbnail: ' + item.dimensions + ' px';
+        detailFilesize.textContent = item.fileSize;
+        detailTxtFilename.textContent = 'Prompt';
+        detailPromptText.textContent = item.prompt;
+        copyPromptLabel.textContent = 'Copy';
+        copyPromptIcon.textContent = 'content_copy';
+
+        renderExtraThumbnails(item);
+
+        galleryView.hidden = true;
+        detailView.hidden = false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function showGallery() {
+        detailView.hidden = true;
+        galleryView.hidden = false;
+        activeItemId = null;
+      }
+
+      function renderExtraThumbnails(item) {
+        extraThumbnailsGrid.innerHTML = '';
+        item.extras.forEach(function (extra, idx) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'group relative aspect-square rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container overflow-hidden hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
+          btn.setAttribute('aria-label', 'Inspect generation details for ' + extra.name);
+          btn.innerHTML =
+            '<img src="' + extra.src + '" alt="' + escapeHtml(extra.name) + '" class="w-full h-full object-cover" />' +
+            '<span class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-dark-surface-container-lowest/80 text-dark-on-surface font-mono text-mono-sm" data-design-text-token="mono-sm">SD</span>';
+          btn.addEventListener('click', function () {
+            openMetadataModal(extra);
+          });
+          extraThumbnailsGrid.appendChild(btn);
+        });
+      }
+
+      // Floating sdpromptreader Modal
+      function openMetadataModal(extra) {
+        activeExtra = extra;
+        modalTitle.textContent = extra.name;
+        modalDesc.textContent = 'sdpromptreader · ' + extra.sdMeta.format;
+        modalImage.src = extra.src;
+        modalImage.alt = extra.name;
+        modalPositivePrompt.textContent = extra.sdMeta.positive;
+        modalNegativePrompt.textContent = extra.sdMeta.negative || '(none)';
+        modalMetaModel.textContent = extra.sdMeta.model;
+        modalMetaSampler.textContent = extra.sdMeta.sampler;
+        modalMetaStepsCfg.textContent = extra.sdMeta.steps + ' steps · CFG ' + extra.sdMeta.cfg;
+        modalMetaSeed.textContent = extra.sdMeta.seed;
+        modalMetaSize.textContent = extra.sdMeta.size;
+        modalMetaFormat.textContent = extra.sdMeta.format;
+        modalCopyPositiveLabel.textContent = 'Copy';
+        modalCopyAllLabel.textContent = 'Copy all parameters';
+
+        if (typeof sdModal.showModal === 'function') {
+          sdModal.showModal();
+        } else {
+          sdModal.setAttribute('open', '');
+        }
+      }
+
+      function closeMetadataModal() {
+        if (typeof sdModal.close === 'function') {
+          sdModal.close();
+        } else {
+          sdModal.removeAttribute('open');
+        }
+      }
+
+      modalCloseIconBtn.addEventListener('click', closeMetadataModal);
+      modalCloseFooterBtn.addEventListener('click', closeMetadataModal);
+      sdModal.addEventListener('click', function (e) {
+        if (e.target === sdModal) closeMetadataModal();
+      });
+
+      // Copy helpers
+      function copyText(text, labelEl, iconEl, defaultText, doneText) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        }
+        labelEl.textContent = doneText;
+        if (iconEl) iconEl.textContent = 'check';
+        setTimeout(function () {
+          labelEl.textContent = defaultText;
+          if (iconEl) iconEl.textContent = 'content_copy';
+        }, 1600);
+      }
+
+      copyPromptBtn.addEventListener('click', function () {
+        copyText(detailPromptText.textContent, copyPromptLabel, copyPromptIcon, 'Copy', 'Copied');
+      });
+
+      modalCopyPositiveBtn.addEventListener('click', function () {
+        copyText(modalPositivePrompt.textContent, modalCopyPositiveLabel, null, 'Copy', 'Copied');
+      });
+
+      modalCopyAllBtn.addEventListener('click', function () {
+        if (!activeExtra) return;
+        const m = activeExtra.sdMeta;
+        const block =
+          m.positive +
+          '\nNegative prompt: ' + m.negative +
+          '\nSteps: ' + m.steps + ', Sampler: ' + m.sampler + ', CFG scale: ' + m.cfg + ', Seed: ' + m.seed + ', Size: ' + m.size + ', Model: ' + m.model;
+        copyText(block, modalCopyAllLabel, null, 'Copy all parameters', 'Copied parameters');
+      });
+
+      // Directory Upload: pairs image + same-basename .txt and resizes image
+      uploadDirBtn.addEventListener('click', function () {
+        directoryInput.click();
+      });
+
+      directoryInput.addEventListener('change', async function (e) {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+
+        const txtMap = {};
+        const imageFiles = [];
+        files.forEach(function (f) {
+          const lower = f.name.toLowerCase();
+          const dotIdx = lower.lastIndexOf('.');
+          if (dotIdx === -1) return;
+          const base = lower.slice(0, dotIdx);
+          const ext = lower.slice(dotIdx + 1);
+          if (ext === 'txt') {
+            txtMap[base] = f;
+          } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+            imageFiles.push({ file: f, base: base });
+          }
+        });
+
+        function setUploadProgress(current, total, message, done) {
+          const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+          uploadStatusBanner.hidden = false;
+          uploadStatusIcon.textContent = done ? 'check_circle' : 'sync';
+          uploadStatusText.textContent = message;
+          uploadProgressPercent.textContent = pct + '%';
+          uploadProgressTrack.setAttribute('aria-valuenow', String(pct));
+          uploadProgressFill.style.width = pct + '%';
+        }
+
+        const totalImages = imageFiles.length;
+        if (totalImages > 0) {
+          setUploadProgress(0, totalImages, 'Resizing and importing 0 of ' + totalImages + ' images...', false);
+          showGallery();
+        }
+
+        let addedCount = 0;
+        for (const entry of imageFiles) {
+          const resized = await resizeImageFile(entry.file, 640);
+          let promptText = 'No description found for this image.';
+          let txtName = entry.base + '.txt';
+          if (txtMap[entry.base]) {
+            promptText = (await txtMap[entry.base].text()).trim() || promptText;
+            txtName = txtMap[entry.base].name;
+          }
+          galleryItems.unshift({
+            id: 'upload_' + Date.now() + '_' + addedCount,
+            imageName: entry.file.name,
+            txtName: txtName,
+            src: resized.url,
+            dimensions: resized.width + ' × ' + resized.height,
+            fileSize: Math.max(1, Math.round(resized.size / 1024)) + ' KB',
+            prompt: promptText,
+            extras: []
+          });
+          addedCount++;
+          setUploadProgress(
+            addedCount,
+            totalImages,
+            addedCount < totalImages
+              ? 'Resizing and importing ' + addedCount + ' of ' + totalImages + ' images...'
+              : 'Resized and imported ' + addedCount + ' image' + (addedCount === 1 ? '' : 's') + ' into the gallery.',
+            addedCount === totalImages
+          );
+        }
+
+        if (addedCount > 0) {
+          renderGallery();
+        }
+        directoryInput.value = '';
+      });
+
+      dismissStatusBtn.addEventListener('click', function () {
+        uploadStatusBanner.hidden = true;
+      });
+
+      // Extra Images Upload + lightweight PNG tEXt sdpromptreader parser
+      addExtraImagesBtn.addEventListener('click', function () {
+        extraImagesInput.click();
+      });
+      extraDropzone.addEventListener('click', function () {
+        extraImagesInput.click();
+      });
+
+      extraDropzone.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        extraDropzone.classList.add('border-light-primary', 'dark:border-dark-primary');
+      });
+      extraDropzone.addEventListener('dragleave', function () {
+        extraDropzone.classList.remove('border-light-primary', 'dark:border-dark-primary');
+      });
+      extraDropzone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        extraDropzone.classList.remove('border-light-primary', 'dark:border-dark-primary');
+        handleExtraFiles(e.dataTransfer.files);
+      });
+      extraImagesInput.addEventListener('change', function (e) {
+        handleExtraFiles(e.target.files);
+        extraImagesInput.value = '';
+      });
+
+      async function handleExtraFiles(fileList) {
+        const item = galleryItems.find(function (x) { return x.id === activeItemId; });
+        if (!item) return;
+        const files = Array.from(fileList || []).filter(function (f) {
+          return f.type.startsWith('image/');
+        });
+
+        for (const f of files) {
+          const url = URL.createObjectURL(f);
+          const sdMeta = await parseSdPromptMetadata(f, item.prompt);
+          item.extras.push({
+            name: f.name,
+            src: url,
+            sdMeta: sdMeta
+          });
+        }
+        renderExtraThumbnails(item);
+        renderGallery();
+      }
+
+      function resizeImageFile(file, maxEdge) {
+        return new Promise(function (resolve) {
+          const img = new Image();
+          const rawUrl = URL.createObjectURL(file);
+          img.onload = function () {
+            const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob(function (blob) {
+              URL.revokeObjectURL(rawUrl);
+              resolve({
+                url: URL.createObjectURL(blob),
+                width: w,
+                height: h,
+                size: blob.size
+              });
+            }, 'image/jpeg', 0.85);
+          };
+          img.src = rawUrl;
+        });
+      }
+
+      async function parseSdPromptMetadata(file, fallbackPrompt) {
+        try {
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          // Check PNG signature
+          if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
+            let offset = 8;
+            while (offset + 8 < bytes.length) {
+              const len = (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+              const type = String.fromCharCode(bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7]);
+              if (type === 'tEXt' && offset + 8 + len <= bytes.length) {
+                const chunk = bytes.slice(offset + 8, offset + 8 + len);
+                const nulIdx = chunk.indexOf(0);
+                if (nulIdx > 0) {
+                  const key = new TextDecoder().decode(chunk.slice(0, nulIdx));
+                  const val = new TextDecoder().decode(chunk.slice(nulIdx + 1));
+                  if (key === 'parameters') {
+                    return parseA1111Parameters(val);
+                  }
+                  if (key === 'prompt') {
+                    return {
+                      positive: val.slice(0, 400),
+                      negative: '(ComfyUI workflow graph)',
+                      model: 'ComfyUI Workflow',
+                      sampler: 'Euler',
+                      steps: '20',
+                      cfg: '7.0',
+                      seed: 'Embedded',
+                      size: 'Original',
+                      format: 'ComfyUI PNG'
+                    };
+                  }
+                }
+              }
+              offset += 12 + len;
+            }
+          }
+        } catch (e) {}
+        return {
+          positive: fallbackPrompt,
+          negative: 'No embedded PNG parameters found',
+          model: 'Unknown / External',
+          sampler: '—',
+          steps: '—',
+          cfg: '—',
+          seed: '—',
+          size: 'Original',
+          format: 'Standard Image'
+        };
+      }
+
+      function parseA1111Parameters(raw) {
+        const lines = raw.split('\n');
+        let positive = lines[0] || '';
+        let negative = '';
+        let paramsLine = '';
+        for (let i = 1; i < lines.length; i++) {
+          if (lines[i].startsWith('Negative prompt:')) {
+            negative = lines[i].replace('Negative prompt:', '').trim();
+          } else if (lines[i].includes('Steps:')) {
+            paramsLine = lines[i];
+          }
+        }
+        const getField = function (label) {
+          const match = paramsLine.match(new RegExp(label + ':\\s*([^,]+)'));
+          return match ? match[1].trim() : '—';
+        };
+        return {
+          positive: positive,
+          negative: negative || '(none)',
+          model: getField('Model'),
+          sampler: getField('Sampler'),
+          steps: getField('Steps'),
+          cfg: getField('CFG scale'),
+          seed: getField('Seed'),
+          size: getField('Size'),
+          format: 'A1111 WebUI'
+        };
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Event wiring
+      searchInput.addEventListener('input', renderGallery);
+      searchForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        renderGallery();
+      });
+      backToGalleryBtn.addEventListener('click', showGallery);
+      brandHomeBtn.addEventListener('click', showGallery);
+
+      // Initial render
+      renderGallery();
+    })();
+  </script>
+</body>
+</html>
+
