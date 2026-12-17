@@ -18,9 +18,7 @@
     <div class="min-h-full flex items-center justify-center px-gutter-md py-section">
       <div class="w-full max-w-sm flex flex-col gap-gutter-lg">
         <div class="flex items-center gap-gutter-sm">
-          <span class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
-            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_library</span>
-          </span>
+          <img src="icons/sdcodex.svg" alt="" class="w-10 h-10 shrink-0 object-contain" />
           <div class="flex flex-col">
             <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">PromptGallery</span>
             <span id="auth-overlay-subtitle" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sign in to continue</span>
@@ -76,20 +74,56 @@
     <!-- Persistent Top Bar -->
     <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
       <div class="max-w-[1440px] mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
-        <!-- Brand -->
-        <button
-          id="brand-home-btn"
-          type="button"
-          class="flex items-center gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded"
-        >
-          <span class="inline-flex items-center justify-center w-8 h-8 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_library</span>
-          </span>
-          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PromptGallery</span>
-        </button>
+        <div class="flex items-center gap-gutter-sm md:gap-gutter-md min-w-0">
+          <!-- Brand -->
+          <button
+            id="brand-home-btn"
+            type="button"
+            class="flex items-center gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded"
+          >
+            <img src="icons/sdcodex.svg" alt="" class="w-8 h-8 shrink-0 object-contain" />
+            <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PromptGallery</span>
+          </button>
+
+          <!-- COMPONENT: segmented-tabs (Caption / CivAI sections) -->
+          <div role="tablist" aria-label="Section" class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-[3px] shrink-0">
+            <button
+              id="section-caption-btn"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-section="caption"
+              class="section-tab inline-flex items-center px-gutter-sm py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change ease-state-change bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"
+            >
+              Caption
+            </button>
+            <button
+              id="section-civiai-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-section="civiai"
+              class="section-tab inline-flex items-center px-gutter-sm py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change ease-state-change text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+            >
+              CivAI
+            </button>
+          </div>
+        </div>
 
         <!-- Search + Actions -->
         <div class="flex items-center gap-gutter-sm md:gap-gutter-md">
+          <!-- COMPONENT: generate-selected (ComfyUI, visible when a workflow is loaded and the server is reachable) -->
+          <button
+            id="select-generate-btn"
+            type="button"
+            hidden
+            title="Queue the selected images for generation"
+            class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs shrink-0 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+            <span class="hidden md:inline" data-design-text-token="label-lg">Generate</span>
+          </button>
+
           <!-- COMPONENT: searchbar-standard (desktop) -->
           <form
             id="gallery-search-form"
@@ -248,6 +282,18 @@
           <span class="flex-1 text-left truncate" data-design-text-token="label-lg">Trash</span>
           <span id="nav-trash-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0</span>
         </button>
+
+        <button
+          id="nav-comfyui-btn"
+          data-component-id="button-with-icon"
+          data-component-type="button"
+          data-component-variant="with-icon"
+          type="button"
+          class="nav-view-btn mt-gutter-xs flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+          <span class="flex-1 text-left truncate" data-design-text-token="label-lg">ComfyUI</span>
+        </button>
       </aside>
 
       <main class="flex-1 min-w-0 w-full">
@@ -386,6 +432,100 @@
         </div>
       </section>
 
+      <!-- VIEW 2b: COMFYUI SETTINGS -->
+      <section id="comfyui-view" hidden aria-labelledby="comfyui-heading">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 id="comfyui-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
+              ComfyUI
+            </h1>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Connect a ComfyUI server and load API-format workflows to generate images from your prompts.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+          <!-- Connection card -->
+          <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">dns</span>
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Server connection</h2>
+            </div>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">ComfyUI URL</span>
+              <div class="flex items-center gap-gutter-sm">
+                <input
+                  id="comfy-url-input"
+                  type="text"
+                  inputmode="url"
+                  spellcheck="false"
+                  placeholder="http://127.0.0.1:8188"
+                  class="min-w-0 flex-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+                />
+                <button
+                  id="comfy-test-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs shrink-0 px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container disabled:opacity-50"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">network_ping</span>
+                  <span data-design-text-token="label-lg">Test</span>
+                </button>
+              </div>
+            </label>
+            <p id="comfy-status-text" role="status" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No server URL set yet.
+            </p>
+          </div>
+
+          <!-- Workflow card -->
+          <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">account_tree</span>
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Workflows</h2>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+              Upload a workflow exported from ComfyUI in API format (&ldquo;Save (API Format)&rdquo;), give it a name, then load it.
+            </p>
+            <div class="flex flex-col gap-gutter-sm">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Workflow name</span>
+                <input
+                  id="comfy-workflow-name"
+                  type="text"
+                  maxlength="80"
+                  placeholder="My workflow"
+                  class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+                />
+              </label>
+              <div class="flex items-center gap-gutter-sm">
+                <input id="comfy-workflow-file" type="file" accept=".json,application/json" class="sr-only" />
+                <button
+                  id="comfy-workflow-file-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs shrink-0 px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                >
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
+                  <span data-design-text-token="label-lg">Choose JSON</span>
+                </button>
+                <span id="comfy-workflow-filename" class="min-w-0 flex-1 truncate font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No file chosen</span>
+                <button
+                  id="comfy-workflow-upload-btn"
+                  type="button"
+                  class="inline-flex items-center gap-gutter-xs shrink-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-50"
+                >
+                  <span data-design-text-token="label-lg">Upload</span>
+                </button>
+              </div>
+            </div>
+            <ul id="comfy-workflow-list" class="flex flex-col gap-gutter-xs" aria-label="Uploaded workflows"></ul>
+            <p id="comfy-active-workflow" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+              No workflow loaded.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <!-- VIEW 2: DETAIL VIEW -->
       <section id="detail-view" hidden aria-labelledby="detail-title">
         <!-- Contextual Back Header -->
@@ -449,6 +589,17 @@
               <span id="detail-dimensions" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
                 —
               </span>
+              <!-- COMPONENT: generate-detail (ComfyUI, visible when a workflow is loaded and the server is reachable) -->
+              <button
+                id="detail-generate-btn"
+                type="button"
+                hidden
+                title="Send this image's prompt to ComfyUI and import the result as a generated image"
+                class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs shrink-0 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="label-sm">Generate</span>
+              </button>
               <span id="detail-filesize" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
                 —
               </span>
@@ -495,7 +646,7 @@
               <div class="flex items-center justify-between gap-gutter-sm">
                 <div class="flex flex-col gap-gutter-xs">
                   <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
-                    Extra images
+                    Generated Images
                   </h2>
                   <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
                     Click any thumbnail to inspect generation details via sdpromptreader.
@@ -659,8 +810,8 @@
   >
     <div class="flex items-center justify-between gap-gutter-md">
       <div class="flex items-center gap-gutter-sm min-w-0">
-        <span id="upload-status-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">sync</span>
-        <span id="upload-status-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md"></span>
+        <span id="upload-status-icon" class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">sync</span>
+        <span id="upload-status-text" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-sm"></span>
       </div>
       <div class="flex items-center gap-gutter-md shrink-0">
         <span id="upload-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
@@ -679,6 +830,29 @@
       class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
     >
       <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+    </div>
+  </div>
+
+  <!-- Centered result toast (in-app; appears over whichever view is open) -->
+  <div
+    id="toast"
+    hidden
+    role="status"
+    aria-live="polite"
+    class="fixed left-1/2 top-1/2 z-[70] flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl max-w-[calc(100vw-2rem)] cursor-pointer"
+  >
+    <span id="toast-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">check_circle</span>
+    <span id="toast-text" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm"></span>
+  </div>
+
+  <!-- Floating hover preview for mini child images on gallery cards (~70% of main gallery image size) -->
+  <div
+    id="mini-hover-preview"
+    hidden
+    class="fixed z-50 w-32 sm:w-48 rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-xs shadow-2xl cursor-pointer"
+  >
+    <div class="w-full aspect-[4/3] rounded-sm overflow-hidden bg-light-surface-container dark:bg-dark-surface-container">
+      <img id="mini-hover-preview-img" src="" alt="" class="w-full h-full object-cover" />
     </div>
   </div>
 
@@ -770,6 +944,106 @@
         class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
       >
         <span data-design-text-token="label-lg">Upload</span>
+      </button>
+    </footer>
+  </dialog>
+
+  <!-- ComfyUI generation results dialog -->
+  <dialog
+    id="comfy-results-modal"
+    aria-labelledby="comfy-results-title"
+    class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-lg w-[92vw] shadow-2xl"
+  >
+    <header class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">task_alt</span>
+      <div class="flex flex-col gap-gutter-xs min-w-0 flex-1">
+        <h2 id="comfy-results-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+          Generation results
+        </h2>
+        <p id="comfy-results-summary" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+          &nbsp;
+        </p>
+      </div>
+      <button
+        id="comfy-results-close-btn"
+        type="button"
+        aria-label="Close results"
+        class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+      >
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="p-gutter-lg flex flex-col gap-gutter-md">
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Generations</span>
+          <span id="comfy-stat-count" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">0</span>
+        </div>
+        <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Images imported</span>
+          <span id="comfy-stat-imported" class="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-md">0</span>
+        </div>
+      </div>
+      <ul id="comfy-results-list" class="flex flex-col gap-gutter-xs max-h-60 overflow-y-auto" aria-label="Per-image generation results"></ul>
+    </div>
+    <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <button
+        id="comfy-results-done-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
+      >
+        <span data-design-text-token="label-lg">Done</span>
+      </button>
+    </footer>
+  </dialog>
+
+  <!-- Upload results dialog (Caption / CivAI imports and Upload Generated) -->
+  <dialog
+    id="upload-results-modal"
+    data-component-id="modal-standard"
+    aria-labelledby="upload-results-title"
+    aria-describedby="upload-results-summary"
+    class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-lg w-[92vw] shadow-2xl"
+  >
+    <header class="flex items-center justify-between gap-gutter-md px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">task_alt</span>
+        <div class="flex flex-col min-w-0">
+          <h2 id="upload-results-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+            Upload results
+          </h2>
+          <p id="upload-results-summary" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm"></p>
+        </div>
+      </div>
+      <button
+        id="results-close-icon-btn"
+        type="button"
+        aria-label="Close upload results"
+        class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+      >
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="p-gutter-lg flex flex-col gap-gutter-md">
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+          <span id="results-stat-count-label" class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Images processed</span>
+          <span id="results-stat-count" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">0</span>
+        </div>
+        <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
+          <span id="results-stat-matched-label" class="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Details matched</span>
+          <span id="results-stat-matched" class="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-md">0</span>
+        </div>
+      </div>
+      <ul id="upload-results-list" class="flex flex-col gap-gutter-xs max-h-60 overflow-y-auto" aria-label="Per-file upload results"></ul>
+    </div>
+    <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <button
+        id="results-done-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
+      >
+        <span data-design-text-token="label-lg">Done</span>
       </button>
     </footer>
   </dialog>

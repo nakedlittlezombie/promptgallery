@@ -29,6 +29,11 @@
   const uploadProgressTrack = $('upload-progress-track');
   const uploadProgressFill = $('upload-progress-fill');
   const dismissStatusBtn = $('dismiss-status-btn');
+  const toastEl = $('toast');
+  const toastIcon = $('toast-icon');
+  const toastText = $('toast-text');
+  const miniPreview = $('mini-hover-preview');
+  const miniPreviewImg = $('mini-hover-preview-img');
   const brandHomeBtn = $('brand-home-btn');
   const themeToggleBtn = $('theme-toggle-btn');
   const themeToggleIcon = $('theme-toggle-icon');
@@ -66,6 +71,7 @@
   const navLibraryCount = $('nav-library-count');
   const navTrashBtn = $('nav-trash-btn');
   const navTrashCount = $('nav-trash-count');
+  const navComfyBtn = $('nav-comfyui-btn');
   const galleriesList = $('galleries-list');
   const newGalleryForm = $('new-gallery-form');
   const newGalleryInput = $('new-gallery-input');
@@ -120,6 +126,27 @@
   const modalCopyAllBtn = $('modal-copy-all-btn');
   const modalCopyAllLabel = $('modal-copy-all-label');
 
+  const comfyView = $('comfyui-view');
+  const comfyUrlInput = $('comfy-url-input');
+  const comfyTestBtn = $('comfy-test-btn');
+  const comfyStatusText = $('comfy-status-text');
+  const comfyWorkflowName = $('comfy-workflow-name');
+  const comfyWorkflowFile = $('comfy-workflow-file');
+  const comfyWorkflowFileBtn = $('comfy-workflow-file-btn');
+  const comfyWorkflowFilename = $('comfy-workflow-filename');
+  const comfyWorkflowUploadBtn = $('comfy-workflow-upload-btn');
+  const comfyWorkflowList = $('comfy-workflow-list');
+  const comfyActiveWorkflowEl = $('comfy-active-workflow');
+  const detailGenerateBtn = $('detail-generate-btn');
+  const selectGenerateBtn = $('select-generate-btn');
+  const comfyResultsModal = $('comfy-results-modal');
+  const comfyResultsSummary = $('comfy-results-summary');
+  const comfyStatCount = $('comfy-stat-count');
+  const comfyStatImported = $('comfy-stat-imported');
+  const comfyResultsList = $('comfy-results-list');
+  const comfyResultsCloseBtn = $('comfy-results-close-btn');
+  const comfyResultsDoneBtn = $('comfy-results-done-btn');
+
   // ---- State ----
   let items = [];        // active (non-trashed) items
   let galleries = [];
@@ -132,6 +159,21 @@
   let activeExtra = null;
   let selectMode = false;
   const selectedIds = new Set();
+
+  // ---- Section (Caption / CivAI): each section talks to its own library ----
+  let section = 'caption'; // caption | civai
+
+  /** Prefix a library API path with the active section's namespace. */
+  function libUrl(path) {
+    return section === 'civiai' ? '/api/civiai' + path.replace(/^\/api/, '') : path;
+  }
+
+  // ComfyUI client state
+  let comfyState = { url: '', connected: false, error: null, info: null, workflow: null };
+  let comfyWorkflows = [];
+  let comfyActiveWorkflowId = null;
+  const comfyUnreported = new Set(); // job ids whose outcome the user has not been told about yet
+  let comfyPollTimer = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -154,7 +196,7 @@
   // ---- Data loading ----
   async function loadItems() {
     try {
-      const res = await fetch('/api/items');
+      const res = await fetch(libUrl('/api/items'));
       if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       items = await res.json();
@@ -166,7 +208,7 @@
 
   async function loadGalleries() {
     try {
-      const res = await fetch('/api/galleries');
+      const res = await fetch(libUrl('/api/galleries'));
       if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       galleries = await res.json();
@@ -178,7 +220,7 @@
 
   async function loadTrash() {
     try {
-      const res = await fetch('/api/trash');
+      const res = await fetch(libUrl('/api/trash'));
       if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       trashItems = await res.json();
@@ -197,7 +239,10 @@
   function renderAll() {
     renderSidebar();
     if (view.type === 'trash') renderTrash();
-    else renderGallery();
+    else {
+      updateGalleryHeading();
+      renderGallery();
+    }
   }
 
   // ---- Gallery ----
@@ -232,6 +277,7 @@
     if (pinFavs) sorted.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
 
     galleryCountBadge.textContent = sorted.length + (sorted.length === 1 ? ' item' : ' items');
+    hideMiniPreview(); // cards are about to be rebuilt; any pending preview is stale
     galleryGrid.innerHTML = '';
 
     if (sorted.length === 0) {
@@ -242,6 +288,9 @@
       } else if (view.type === 'gallery') {
         galleryEmptyTitle.textContent = 'This gallery is empty';
         galleryEmptyText.textContent = 'Drag images from the main library onto this gallery in the sidebar.';
+      } else if (section === 'civiai') {
+        galleryEmptyTitle.textContent = 'CivAI archive is empty';
+        galleryEmptyText.textContent = 'Upload a directory of generated images with embedded SD prompts to get started.';
       } else {
         galleryEmptyTitle.textContent = 'Prompt archive is empty';
         galleryEmptyText.textContent = 'Upload a directory of images with matching .txt descriptions to get started.';
@@ -270,7 +319,7 @@
     const extras = item.extras || [];
     const strip = extras.length > 0
       ? extras.slice(0, 5).map((extra) =>
-          '<img src="' + escapeHtml(extra.thumbUrl || extra.imageUrl) + '" alt="" loading="lazy" class="w-8 h-8 rounded-sm object-cover border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shrink-0" />'
+          '<img src="' + escapeHtml(extra.thumbUrl || extra.imageUrl) + '" alt="" loading="lazy" class="mini-extra-thumb w-8 h-8 rounded-sm object-cover border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shrink-0" />'
         ).join('') + (extras.length > 5
           ? '<span class="inline-flex items-center justify-center w-8 h-8 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">+' + (extras.length - 5) + '</span>'
           : '')
@@ -297,10 +346,23 @@
     });
     card.querySelector('.select-badge').hidden = !(selectMode && selectedIds.has(item.id));
 
+    // Mini child-image thumbs: hover 1s for the floating preview, click for its details.
+    card.querySelectorAll('.mini-extra-thumb').forEach((img, i) => {
+      const extra = extras[i];
+      img.addEventListener('mouseenter', () => scheduleMiniPreview(item, img, extra));
+      img.addEventListener('mouseleave', scheduleMiniPreviewHide);
+      img.addEventListener('click', (e) => {
+        e.stopPropagation(); // don't also open the parent item's detail view
+        hideMiniPreview();
+        openChildDetail(item, extra);
+      });
+    });
+
     card.draggable = true;
     card.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData('text/plain', item.id);
       e.dataTransfer.effectAllowed = 'move';
+      hideMiniPreview();
       card.classList.add('opacity-50');
     });
     card.addEventListener('dragend', () => card.classList.remove('opacity-50'));
@@ -320,6 +382,78 @@
     return card;
   }
 
+  // ---- Floating hover preview for mini child images (design: #mini-hover-preview) ----
+  const MINI_PREVIEW_DELAY = 1000; // show only after a sustained 1s hover
+  const MINI_PREVIEW_HIDE_GRACE = 220; // let the pointer travel from thumb onto the preview
+  let miniPreviewTimer = null;
+  let miniPreviewHideTimer = null;
+  let miniPreviewTarget = null;
+
+  function scheduleMiniPreview(item, img, extra) {
+    clearTimeout(miniPreviewTimer);
+    clearTimeout(miniPreviewHideTimer);
+    miniPreviewTarget = { item, img, extra };
+    miniPreviewTimer = setTimeout(showMiniPreview, MINI_PREVIEW_DELAY);
+  }
+
+  function showMiniPreview() {
+    const t = miniPreviewTarget;
+    if (!t || !t.img.isConnected) return; // card was re-rendered while hovering
+    miniPreviewImg.src = t.extra.imageUrl || t.extra.thumbUrl || '';
+    miniPreviewImg.alt = t.extra.name || '';
+    miniPreview.hidden = false;
+    const rect = t.img.getBoundingClientRect();
+    const pw = miniPreview.offsetWidth || 192;
+    const ph = miniPreview.offsetHeight || 152;
+    const left = Math.min(window.innerWidth - pw - 12, Math.max(12, rect.left + rect.width / 2 - pw / 2));
+    let top = rect.top - ph - 8 > 12 ? rect.top - ph - 8 : rect.bottom + 8;
+    top = Math.min(window.innerHeight - ph - 12, Math.max(12, top));
+    miniPreview.style.left = left + 'px';
+    miniPreview.style.top = top + 'px';
+  }
+
+  function scheduleMiniPreviewHide() {
+    clearTimeout(miniPreviewTimer);
+    clearTimeout(miniPreviewHideTimer);
+    miniPreviewHideTimer = setTimeout(hideMiniPreview, MINI_PREVIEW_HIDE_GRACE);
+  }
+
+  function hideMiniPreview() {
+    clearTimeout(miniPreviewTimer);
+    clearTimeout(miniPreviewHideTimer);
+    miniPreviewTarget = null;
+    miniPreview.hidden = true;
+  }
+
+  miniPreview.addEventListener('mouseenter', () => clearTimeout(miniPreviewHideTimer));
+  miniPreview.addEventListener('mouseleave', hideMiniPreview);
+  miniPreview.addEventListener('click', () => {
+    const t = miniPreviewTarget;
+    hideMiniPreview();
+    if (t) openChildDetail(t.item, t.extra);
+  });
+  window.addEventListener('scroll', () => {
+    if (!miniPreview.hidden) hideMiniPreview();
+  }, { passive: true });
+
+  /** Open the floating details modal for one child image of a gallery card. */
+  async function openChildDetail(item, extra) {
+    try {
+      // The list payload omits sdMeta; fetch the fresh item so the modal is complete.
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(item.id)));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const fresh = await res.json();
+      const idx = items.findIndex((x) => x.id === fresh.id);
+      if (idx >= 0) items[idx] = fresh;
+      const ex = (fresh.extras || []).find((x) => x.id === extra.id);
+      if (!ex) throw new Error('Extra image no longer exists');
+      openMetadataModal(ex);
+    } catch (err) {
+      console.error('Failed to open image details:', err);
+      showToast('Could not open image details', 'error');
+    }
+  }
+
   // ---- Favorites ----
   async function toggleFavorite(id) {
     const item = items.find((x) => x.id === id);
@@ -329,7 +463,7 @@
     renderGallery();
     syncDetailFav();
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(id) + '/favorite', {
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id) + '/favorite'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ favorite: item.favorite }),
@@ -340,6 +474,7 @@
       renderGallery();
       syncDetailFav();
       console.error('Failed to update favorite:', err);
+      showToast('Could not update favorite', 'error');
     }
   }
 
@@ -387,6 +522,7 @@
     selectActionBar.hidden = !selectMode;
     selectCount.textContent = selectedIds.size + ' selected';
     fillSelectGalleryOptions();
+    updateComfyGenerateVisibility();
   }
 
   selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode));
@@ -401,38 +537,48 @@
     const ids = Array.from(selectedIds);
     if (!ids.length) return;
     const galleryId = selectGallerySelect.value || null;
+    const opt = selectGallerySelect.options[selectGallerySelect.selectedIndex];
+    const whereName = opt ? opt.text : 'Main library';
+    let failed = 0;
     for (const id of ids) {
       try {
-        const res = await fetch('/api/items/' + encodeURIComponent(id), {
+        const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)), {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ galleryId }),
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
       } catch (err) {
+        failed++;
         console.error('Failed to move item:', err);
       }
     }
     selectedIds.clear();
     updateSelectBar();
     await refreshAll();
+    if (failed) showToast('Moved ' + (ids.length - failed) + ' of ' + ids.length + ' items \u2014 ' + failed + ' failed', 'error');
+    else showToast('Moved ' + ids.length + ' item' + (ids.length === 1 ? '' : 's') + ' to ' + whereName, 'success');
   });
 
   selectDeleteBtn.addEventListener('click', async () => {
     const ids = Array.from(selectedIds);
     if (!ids.length) return;
     if (!window.confirm('Move ' + ids.length + ' image' + (ids.length === 1 ? '' : 's') + ' to the Trash?')) return;
+    let failed = 0;
     for (const id of ids) {
       try {
-        const res = await fetch('/api/items/' + encodeURIComponent(id), { method: 'DELETE' });
+        const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)), { method: 'DELETE' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
       } catch (err) {
+        failed++;
         console.error('Failed to delete item:', err);
       }
     }
     selectedIds.clear();
     updateSelectBar();
     await refreshAll();
+    if (failed) showToast('Moved ' + (ids.length - failed) + ' of ' + ids.length + ' to Trash \u2014 ' + failed + ' failed', 'error');
+    else showToast('Moved ' + ids.length + ' image' + (ids.length === 1 ? '' : 's') + ' to Trash', 'success');
   });
 
   // ---- Galleries (sidebar) ----
@@ -476,6 +622,7 @@
 
     navTrashCount.textContent = String(trashItems.length);
     setActiveNav(navTrashBtn, view.type === 'trash');
+    setActiveNav(navComfyBtn, view.type === 'comfyui');
   }
 
   function buildGalleryRow(g) {
@@ -518,16 +665,19 @@
     item.galleryId = target;
     renderAll();
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(id), {
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ galleryId: target }),
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      const g = galleries.find((x) => x.id === target);
+      showToast('Moved "' + item.imageName + '" to ' + (g ? g.name : 'Main library'), 'success');
     } catch (err) {
       item.galleryId = prev;
       renderAll();
       console.error('Failed to move image:', err);
+      showToast('Could not move "' + item.imageName + '"', 'error');
     }
   }
 
@@ -537,7 +687,7 @@
     if (!name) return;
     newGalleryInput.value = '';
     try {
-      const res = await fetch('/api/galleries', {
+      const res = await fetch(libUrl('/api/galleries'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
@@ -546,8 +696,10 @@
       const gallery = await res.json();
       galleries.push(gallery);
       setView('gallery', gallery.id);
+      showToast('Gallery "' + name + '" created', 'success');
     } catch (err) {
       console.error('Failed to create gallery:', err);
+      showToast('Could not create gallery', 'error');
     }
   });
 
@@ -560,15 +712,17 @@
       : 'Delete gallery "' + g.name + '"?';
     if (!window.confirm(msg)) return;
     try {
-      const res = await fetch('/api/galleries/' + encodeURIComponent(id), { method: 'DELETE' });
+      const res = await fetch(libUrl('/api/galleries/' + encodeURIComponent(id)), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       galleries = galleries.filter((x) => x.id !== id);
       for (const i of items) if (i.galleryId === id) i.galleryId = null;
       if (view.type === 'gallery' && view.id === id) view = { type: 'library', id: null };
       renderAll();
       updateGalleryHeading();
+      showToast('Gallery "' + g.name + '" deleted', 'success');
     } catch (err) {
       console.error('Failed to delete gallery:', err);
+      showToast('Could not delete gallery', 'error');
     }
   }
 
@@ -578,6 +732,9 @@
       const g = galleries.find((x) => x.id === view.id);
       galleryHeading.textContent = g ? g.name : 'Gallery';
       gallerySubtitle.textContent = 'Images in this gallery are hidden from the main library. Drag a card onto "Main library" to move it back.';
+    } else if (section === 'civiai') {
+      galleryHeading.textContent = 'CivAI archive';
+      gallerySubtitle.textContent = 'Select a directory of generated images with embedded SD prompts to import them, or click any card to inspect prompts and extra images.';
     } else {
       galleryHeading.textContent = 'Prompt archive';
       gallerySubtitle.textContent = 'Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.';
@@ -593,10 +750,18 @@
     if (type === 'trash') {
       galleryView.hidden = true;
       trashView.hidden = false;
+      comfyView.hidden = true;
       renderTrash();
+    } else if (type === 'comfyui') {
+      galleryView.hidden = true;
+      trashView.hidden = true;
+      comfyView.hidden = false;
+      loadComfyWorkflows();
+      refreshComfyStatus();
     } else {
       galleryView.hidden = false;
       trashView.hidden = true;
+      comfyView.hidden = true;
       updateGalleryHeading();
       renderGallery();
     }
@@ -606,8 +771,36 @@
 
   navLibraryBtn.addEventListener('click', () => setView('library'));
   navTrashBtn.addEventListener('click', () => setView('trash'));
+  navComfyBtn.addEventListener('click', () => setView('comfyui'));
   makeDropTarget(navLibraryBtn, (id) => moveItemToGallery(id, null));
   makeDropTarget(navTrashBtn, (id) => softDeleteItem(id, { confirm: false }));
+
+  // ---- Section switcher (Caption / CivAI) ----
+  const sectionCaptionBtn = $('section-caption-btn');
+  const sectionCiviaiBtn = $('section-civiai-btn');
+  const TAB_ACTIVE = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary';
+  const TAB_IDLE = 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface';
+
+  function updateSectionTabs() {
+    const pairs = [[sectionCaptionBtn, section === 'caption'], [sectionCiviaiBtn, section === 'civiai']];
+    for (const [btn, on] of pairs) {
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      btn.classList.remove(...TAB_ACTIVE.split(' '), ...TAB_IDLE.split(' '));
+      btn.classList.add(...(on ? TAB_ACTIVE : TAB_IDLE).split(' '));
+    }
+  }
+
+  async function setSection(next) {
+    if (next === section) return;
+    section = next;
+    try { localStorage.setItem('promptgallery-section', section); } catch (e) {}
+    updateSectionTabs();
+    await refreshAll();
+    setView('library');
+  }
+
+  sectionCaptionBtn.addEventListener('click', () => setSection('caption'));
+  sectionCiviaiBtn.addEventListener('click', () => setSection('civiai'));
 
   // ---- Trash ----
   function renderTrash() {
@@ -640,28 +833,35 @@
   }
 
   async function restoreItem(id) {
+    const trashed = trashItems.find((x) => x.id === id);
+    const name = trashed ? trashed.imageName : 'image';
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(id) + '/restore', { method: 'POST' });
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id) + '/restore'), { method: 'POST' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const restored = await res.json();
       trashItems = trashItems.filter((x) => x.id !== id);
       if (!items.some((x) => x.id === id)) items.push(restored);
       renderAll();
+      showToast('Restored "' + name + '"', 'success');
     } catch (err) {
       console.error('Failed to restore image:', err);
+      showToast('Could not restore "' + name + '"', 'error');
     }
   }
 
   emptyTrashBtn.addEventListener('click', async () => {
     if (trashItems.length === 0) return;
-    if (!window.confirm('Permanently delete ' + trashItems.length + ' image' + (trashItems.length === 1 ? '' : 's') + '? This cannot be undone.')) return;
+    const n = trashItems.length;
+    if (!window.confirm('Permanently delete ' + n + ' image' + (n === 1 ? '' : 's') + '? This cannot be undone.')) return;
     try {
-      const res = await fetch('/api/trash', { method: 'DELETE' });
+      const res = await fetch(libUrl('/api/trash'), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       trashItems = [];
       renderAll();
+      showToast('Trash emptied \u2014 ' + n + ' image' + (n === 1 ? '' : 's') + ' permanently deleted', 'success');
     } catch (err) {
       console.error('Failed to empty trash:', err);
+      showToast('Could not empty trash', 'error');
     }
   });
 
@@ -708,7 +908,7 @@
   async function openDetail(id) {
     let item;
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(id));
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)));
       if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       item = await res.json();
@@ -738,7 +938,9 @@
 
     galleryView.hidden = true;
     trashView.hidden = true;
+    comfyView.hidden = true;
     detailView.hidden = false;
+    updateComfyGenerateVisibility();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -749,9 +951,15 @@
     if (view.type === 'trash') {
       galleryView.hidden = true;
       trashView.hidden = false;
+      comfyView.hidden = true;
+    } else if (view.type === 'comfyui') {
+      galleryView.hidden = true;
+      trashView.hidden = true;
+      comfyView.hidden = false;
     } else {
       galleryView.hidden = false;
       trashView.hidden = true;
+      comfyView.hidden = true;
     }
   }
 
@@ -760,14 +968,16 @@
     const name = item ? item.imageName : 'this image';
     if (opts.confirm !== false && !window.confirm('Delete ' + name + ' and its extra images? It will move to the Trash.')) return;
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(id), { method: 'DELETE' });
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       items = items.filter((x) => x.id !== id);
       await loadTrash(); // keep the trash badge and view in sync
       showGallery();
       renderAll();
+      showToast('Moved "' + name + '" to Trash', 'success');
     } catch (err) {
       console.error('Failed to delete image:', err);
+      showToast('Could not delete "' + name + '"', 'error');
     }
   }
 
@@ -812,7 +1022,7 @@
     if (!window.confirm('Remove "' + extra.name + '" from this item? The image file is deleted.')) return;
     try {
       const res = await fetch(
-        '/api/items/' + encodeURIComponent(item.id) + '/extras/' + encodeURIComponent(extra.id),
+        libUrl('/api/items/' + encodeURIComponent(item.id) + '/extras/' + encodeURIComponent(extra.id)),
         { method: 'DELETE' }
       );
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -820,8 +1030,10 @@
       item.imageCount = 1 + item.extras.length;
       renderExtraThumbnails(item);
       renderGallery();
+      showToast('Removed "' + extra.name + '"', 'success');
     } catch (err) {
       console.error('Failed to remove extra image:', err);
+      showToast('Could not remove "' + extra.name + '"', 'error');
     }
   }
 
@@ -905,17 +1117,64 @@
     copyText(block, modalCopyAllLabel, null, 'Copy all parameters', 'Copied parameters');
   });
 
+  // ---- Centered result toast (in-app; appears over whichever view is open) ----
+  const TOAST_VARIANTS = {
+    success: { glyph: 'check_circle', borderCls: 'border-light-primary dark:border-dark-primary', iconCls: 'text-light-primary dark:text-dark-primary' },
+    error: { glyph: 'error', borderCls: 'border-light-error dark:border-dark-error', iconCls: 'text-light-error dark:text-dark-error' },
+    info: { glyph: 'info', borderCls: 'border-light-outline-variant dark:border-dark-outline-variant', iconCls: 'text-light-on-surface-variant dark:text-dark-on-surface-variant' },
+  };
+  const TOAST_ALL_CLS = Object.values(TOAST_VARIANTS).flatMap((v) => (v.borderCls + ' ' + v.iconCls).split(' '));
+  let toastTimer = null;
+  let toastHideTimer = null;
+
+  function showToast(message, kind, ms) {
+    const v = TOAST_VARIANTS[kind] || TOAST_VARIANTS.success;
+    clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
+    toastEl.classList.remove(...TOAST_ALL_CLS);
+    toastEl.classList.add(...v.borderCls.split(' '));
+    toastIcon.classList.remove(...TOAST_ALL_CLS);
+    toastIcon.classList.add(...v.iconCls.split(' '));
+    toastIcon.textContent = v.glyph;
+    toastText.textContent = message;
+    toastEl.hidden = false;
+    toastEl.classList.remove('toast-enter', 'toast-exit');
+    void toastEl.offsetWidth; // reflow so the enter animation restarts
+    toastEl.classList.add('toast-enter');
+    toastTimer = setTimeout(hideToast, ms || (kind === 'error' ? 5000 : 3200));
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    if (toastEl.hidden) return;
+    toastEl.classList.remove('toast-enter');
+    toastEl.classList.add('toast-exit');
+    toastHideTimer = setTimeout(() => {
+      toastEl.hidden = true;
+      toastEl.classList.remove('toast-exit');
+    }, 160);
+  }
+
+  toastEl.addEventListener('click', hideToast);
+
   // ---- Upload status banner ----
+  let uploadBannerHideTimer = null;
   function setUploadStatus(icon, message, pct, done) {
+    clearTimeout(uploadBannerHideTimer);
     uploadStatusBanner.hidden = false;
     uploadStatusIcon.textContent = icon;
     uploadStatusText.textContent = message;
     uploadProgressPercent.textContent = pct + '%';
     uploadProgressTrack.setAttribute('aria-valuenow', String(pct));
     uploadProgressFill.style.width = pct + '%';
+    if (done) {
+      // The result is reported by the centered toast; close the banner shortly after.
+      uploadBannerHideTimer = setTimeout(() => { uploadStatusBanner.hidden = true; }, 900);
+    }
   }
 
   dismissStatusBtn.addEventListener('click', () => {
+    clearTimeout(uploadBannerHideTimer);
     uploadStatusBanner.hidden = true;
   });
 
@@ -1002,6 +1261,72 @@
     if (files.length) uploadGenerated(files);
   });
 
+  // ---- Upload results modal (design: #upload-results-modal) ----
+  const uploadResultsModal = $('upload-results-modal');
+  const uploadResultsTitle = $('upload-results-title');
+  const uploadResultsSummary = $('upload-results-summary');
+  const resultsStatCountLabel = $('results-stat-count-label');
+  const resultsStatCount = $('results-stat-count');
+  const resultsStatMatchedLabel = $('results-stat-matched-label');
+  const resultsStatMatched = $('results-stat-matched');
+  const uploadResultsList = $('upload-results-list');
+  const resultsCloseIconBtn = $('results-close-icon-btn');
+  const resultsDoneBtn = $('results-done-btn');
+
+  /**
+   * Show the persistent upload results modal.
+   * opts: { title, summary, countLabel, count, matchedLabel, matched, rows }
+   * rows: [{ icon, kind: 'ok'|'skip'|'error', text, detail? }]
+   */
+  function openUploadResultsModal(opts) {
+    uploadResultsTitle.textContent = opts.title || 'Upload results';
+    uploadResultsSummary.textContent = opts.summary || '';
+    resultsStatCountLabel.textContent = opts.countLabel || 'Images processed';
+    resultsStatCount.textContent = String(opts.count != null ? opts.count : 0);
+    resultsStatMatchedLabel.textContent = opts.matchedLabel || 'Details matched';
+    resultsStatMatched.textContent = String(opts.matched != null ? opts.matched : 0);
+    uploadResultsList.innerHTML = '';
+    for (const row of opts.rows || []) {
+      const li = document.createElement('li');
+      li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface';
+
+      const icon = document.createElement('span');
+      const iconColor = row.kind === 'error'
+        ? 'text-light-error dark:text-dark-error'
+        : row.kind === 'skip'
+          ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          : 'text-light-primary dark:text-dark-primary';
+      icon.className = 'material-symbols-outlined text-[18px] shrink-0 ' + iconColor;
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = row.icon || 'check_circle';
+      li.appendChild(icon);
+
+      const text = document.createElement('span');
+      text.className = 'min-w-0 flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface';
+      text.textContent = row.text;
+      text.title = row.text;
+      li.appendChild(text);
+
+      if (row.detail) {
+        const detail = document.createElement('span');
+        detail.className = 'shrink-0 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+        detail.textContent = row.detail;
+        detail.title = row.detail;
+        li.appendChild(detail);
+      }
+      uploadResultsList.appendChild(li);
+    }
+    if (typeof uploadResultsModal.showModal === 'function') uploadResultsModal.showModal();
+    else uploadResultsModal.setAttribute('open', '');
+  }
+
+  resultsCloseIconBtn.addEventListener('click', () => {
+    if (typeof uploadResultsModal.close === 'function') uploadResultsModal.close();
+  });
+  resultsDoneBtn.addEventListener('click', () => {
+    if (typeof uploadResultsModal.close === 'function') uploadResultsModal.close();
+  });
+
   function uploadDirectory(files) {
     setUploadStatus('sync', 'Uploading ' + files.length + ' files\u2026', 0, false);
     showGallery();
@@ -1016,7 +1341,7 @@
     else if (dest.mode === 'gallery' && dest.galleryId) form.append('galleryId', dest.galleryId);
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload');
+    xhr.open('POST', libUrl('/api/upload'));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         setUploadStatus('sync', 'Uploading files\u2026', Math.round((e.loaded / e.total) * 100), false);
@@ -1042,13 +1367,30 @@
         let msg = parts.join(' \u00b7 ');
         if (result.galleryName) msg += ' \u2192 ' + result.galleryName;
         setUploadStatus(result.imported > 0 ? 'check_circle' : 'info', msg, 100, true);
+        openUploadResultsModal({
+          title: section === 'civiai' ? 'CivAI upload results' : 'Upload results',
+          summary: msg,
+          countLabel: 'Images imported',
+          count: result.imported,
+          matchedLabel: section === 'civiai' ? 'With .txt' : 'With descriptions',
+          matched: result.withDescription,
+          rows: [
+            ...(result.skipped || []).map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
+            ...(result.duplicates || []).map((d) => ({ icon: 'content_copy', kind: 'skip', text: d.file, detail: d.reason })),
+            ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
+          ],
+        });
         refreshAll();
       } else {
         const msg = (result && result.error) || ('HTTP ' + xhr.status);
         setUploadStatus('error', 'Upload failed: ' + msg, 100, true);
+        showToast('Upload failed: ' + msg, 'error');
       }
     };
-    xhr.onerror = () => setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+    xhr.onerror = () => {
+      setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+      showToast('Upload failed \u2014 network error', 'error');
+    };
     xhr.send(form);
   }
 
@@ -1069,7 +1411,7 @@
     }
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload-generated');
+    xhr.open('POST', libUrl('/api/upload-generated'));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         setUploadStatus('auto_awesome', 'Uploading generated images\u2026', Math.round((e.loaded / e.total) * 100), false);
@@ -1091,14 +1433,33 @@
         if (result.ignored && result.ignored.length) parts.push(result.ignored.length + ' ignored (no SD prompt)');
         if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
         if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
-        setUploadStatus(filed > 0 ? 'check_circle' : 'info', parts.join(' \u00b7 '), 100, true);
+        const msg = parts.join(' \u00b7 ');
+        setUploadStatus(filed > 0 ? 'check_circle' : 'info', msg, 100, true);
+        openUploadResultsModal({
+          title: section === 'civiai' ? 'CivAI upload results' : 'Upload generated results',
+          summary: msg,
+          countLabel: 'Images processed',
+          count: filed + (result.ignored || []).length + (result.unmatched || []).length,
+          matchedLabel: 'Matched to parents',
+          matched: filed,
+          rows: [
+            ...(result.filed || []).map((f) => ({ icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
+            ...(result.ignored || []).map((i) => ({ icon: 'block', kind: 'skip', text: i.file, detail: i.reason })),
+            ...(result.unmatched || []).map((u) => ({ icon: 'help', kind: 'skip', text: u.file, detail: 'best ' + u.best })),
+            ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
+          ],
+        });
         refreshAll();
       } else {
-        const msg = (result && result.error) || ('HTTP ' + xhr.status);
-        setUploadStatus('error', 'Upload failed: ' + msg, 100, true);
+        const errMsg = (result && result.error) || ('HTTP ' + xhr.status);
+        setUploadStatus('error', 'Upload failed: ' + errMsg, 100, true);
+        showToast('Upload failed: ' + errMsg, 'error');
       }
     };
-    xhr.onerror = () => setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+    xhr.onerror = () => {
+      setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+      showToast('Upload failed \u2014 network error', 'error');
+    };
     xhr.send(form);
   }
 
@@ -1136,24 +1497,27 @@
     for (const f of files) form.append('images', f, f.name);
 
     try {
-      const res = await fetch('/api/items/' + encodeURIComponent(activeItemId) + '/extras', {
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(activeItemId) + '/extras'), {
         method: 'POST',
         body: form,
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const result = await res.json();
-      if (result.errors && result.errors.length) {
-        console.warn('Some extra images failed:', result.errors);
-      }
+      const created = Number(result.created) || 0;
+      const failed = (result.errors && result.errors.length) || 0;
       // Refresh the open item (extras + parsed metadata) and the gallery strip.
-      const refreshed = await (await fetch('/api/items/' + encodeURIComponent(activeItemId))).json();
+      const refreshed = await (await fetch(libUrl('/api/items/' + encodeURIComponent(activeItemId)))).json();
       const idx = items.findIndex((x) => x.id === refreshed.id);
       if (idx >= 0) items[idx] = refreshed;
       else items.unshift(refreshed);
       renderExtraThumbnails(refreshed);
       renderGallery();
+      if (created && failed) showToast('Added ' + created + ' image' + (created === 1 ? '' : 's') + ' \u00b7 ' + failed + ' failed', 'info');
+      else if (created) showToast('Added ' + created + ' image' + (created === 1 ? '' : 's'), 'success');
+      else if (failed) showToast('Could not add ' + failed + ' image' + (failed === 1 ? '' : 's'), 'error');
     } catch (err) {
       console.error('Extra image upload failed:', err);
+      showToast('Could not add images', 'error');
     }
   }
 
@@ -1170,7 +1534,7 @@
 
   // ---- Navigation ----
   backToGalleryBtn.addEventListener('click', showGallery);
-  brandHomeBtn.addEventListener('click', showGallery);
+  brandHomeBtn.addEventListener('click', () => setView('library'));
 
   // ---- Init ----
   applyTheme(document.documentElement.classList.contains('dark'));
@@ -1180,10 +1544,13 @@
     const d = localStorage.getItem('promptgallery-sort-dir');
     if (d === 'asc' || d === 'desc') sortDir = d;
     pinFavs = localStorage.getItem('promptgallery-pin-favs') === '1';
+    const sec = localStorage.getItem('promptgallery-section');
+    if (sec === 'civiai') section = 'civiai';
   } catch (e) {}
   sortSelect.value = sortKey;
   updateSortDirBtn();
   updatePinFavsBtn();
+  updateSectionTabs();
 
   // ---- Auth ----
   function showAuthForm(mode) {
@@ -1247,6 +1614,346 @@
     location.reload();
   });
 
+  // ---- ComfyUI ----
+  function comfyReady() {
+    return !!(comfyState.connected && comfyState.url && comfyState.workflow);
+  }
+
+  // Generate buttons only appear when a workflow is loaded AND the server is reachable.
+  function updateComfyGenerateVisibility() {
+    const ready = comfyReady();
+    detailGenerateBtn.hidden = !ready;
+    selectGenerateBtn.hidden = !(ready && selectMode && selectedIds.size > 0);
+  }
+
+  async function refreshComfyStatus() {
+    try {
+      const res = await fetch('/api/comfyui/status');
+      if (!res.ok) return;
+      comfyState = await res.json();
+      comfyUrlInput.value = comfyState.url || '';
+      renderComfyStatus();
+    } catch (_) { /* keep the last known state */ }
+    updateComfyGenerateVisibility();
+  }
+
+  function renderComfyStatus() {
+    const el = comfyStatusText;
+    el.classList.remove('text-light-error', 'dark:text-dark-error');
+    if (!comfyState.url) {
+      el.textContent = 'No server URL set yet.';
+    } else if (comfyState.connected) {
+      const version = comfyState.info && comfyState.info.comfyui_version ? ' \u00b7 ComfyUI ' + comfyState.info.comfyui_version : '';
+      el.textContent = 'Connected to ' + comfyState.url + version + '.';
+    } else {
+      el.textContent = 'Cannot reach ' + comfyState.url + (comfyState.error ? ' \u2014 ' + comfyState.error : '') + '.';
+      el.classList.add('text-light-error', 'dark:text-dark-error');
+    }
+    comfyActiveWorkflowEl.textContent = comfyState.workflow
+      ? 'Loaded workflow: ' + comfyState.workflow.name
+      : 'No workflow loaded.';
+  }
+
+  async function loadComfyWorkflows() {
+    try {
+      const res = await fetch('/api/comfyui/workflows');
+      if (!res.ok) return;
+      const data = await res.json();
+      comfyWorkflows = data.workflows || [];
+      comfyActiveWorkflowId = data.activeWorkflowId || null;
+      renderComfyWorkflows();
+    } catch (err) {
+      console.error('Failed to load workflows:', err);
+    }
+  }
+
+  function renderComfyWorkflows() {
+    comfyWorkflowList.innerHTML = '';
+    if (!comfyWorkflows.length) {
+      const hint = document.createElement('li');
+      hint.className = 'font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-sm py-gutter-xs';
+      hint.textContent = 'No workflows uploaded yet.';
+      comfyWorkflowList.appendChild(hint);
+      return;
+    }
+    for (const wf of comfyWorkflows) {
+      const active = wf.id === comfyActiveWorkflowId;
+      const li = document.createElement('li');
+      li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface';
+
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined text-[16px] shrink-0 ' + (active ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = 'account_tree';
+      li.appendChild(icon);
+
+      const name = document.createElement('span');
+      name.className = 'min-w-0 flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface';
+      name.textContent = wf.name;
+      li.appendChild(name);
+
+      if (active) {
+        const badge = document.createElement('span');
+        badge.className = 'shrink-0 font-mono text-mono-sm text-light-primary dark:text-dark-primary';
+        badge.textContent = 'Loaded';
+        li.appendChild(badge);
+      } else {
+        const load = document.createElement('button');
+        load.type = 'button';
+        load.className = 'shrink-0 px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container';
+        load.textContent = 'Load';
+        load.addEventListener('click', () => loadComfyWorkflow(wf));
+        li.appendChild(load);
+      }
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'Delete workflow ' + wf.name);
+      del.title = 'Delete workflow';
+      del.className = 'inline-flex items-center justify-center w-7 h-7 shrink-0 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error';
+      const delIcon = document.createElement('span');
+      delIcon.className = 'material-symbols-outlined text-[16px]';
+      delIcon.setAttribute('aria-hidden', 'true');
+      delIcon.textContent = 'delete';
+      del.appendChild(delIcon);
+      del.addEventListener('click', () => deleteComfyWorkflow(wf));
+      li.appendChild(del);
+
+      comfyWorkflowList.appendChild(li);
+    }
+  }
+
+  async function loadComfyWorkflow(wf) {
+    try {
+      const res = await fetch('/api/comfyui/workflows/' + encodeURIComponent(wf.id) + '/load', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      comfyActiveWorkflowId = wf.id;
+      showToast('Workflow "' + wf.name + '" loaded', 'success');
+      renderComfyWorkflows();
+      await refreshComfyStatus();
+    } catch (err) {
+      console.error('Failed to load workflow:', err);
+      showToast('Could not load workflow: ' + err.message, 'error');
+    }
+  }
+
+  async function deleteComfyWorkflow(wf) {
+    if (!window.confirm('Delete workflow "' + wf.name + '"? The JSON file is removed from the server.')) return;
+    try {
+      const res = await fetch('/api/comfyui/workflows/' + encodeURIComponent(wf.id), { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      showToast('Workflow "' + wf.name + '" deleted', 'success');
+      await loadComfyWorkflows();
+      await refreshComfyStatus();
+    } catch (err) {
+      console.error('Failed to delete workflow:', err);
+      showToast('Could not delete workflow: ' + err.message, 'error');
+    }
+  }
+
+  comfyTestBtn.addEventListener('click', async () => {
+    comfyTestBtn.disabled = true;
+    comfyStatusText.textContent = 'Testing connection\u2026';
+    try {
+      const res = await fetch('/api/comfyui/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: comfyUrlInput.value.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      comfyState.url = data.url;
+      comfyState.connected = !!data.ok;
+      comfyState.error = data.error || null;
+      comfyState.info = data.info || null;
+      renderComfyStatus();
+      showToast(data.ok ? 'Connected to ComfyUI' : 'Cannot reach ComfyUI' + (data.error ? ': ' + data.error : ''), data.ok ? 'success' : 'error');
+    } catch (err) {
+      console.error('ComfyUI test failed:', err);
+      showToast('Test failed: ' + err.message, 'error');
+      renderComfyStatus();
+    } finally {
+      comfyTestBtn.disabled = false;
+      updateComfyGenerateVisibility();
+    }
+  });
+
+  comfyWorkflowFileBtn.addEventListener('click', () => comfyWorkflowFile.click());
+
+  comfyWorkflowFile.addEventListener('change', () => {
+    const f = comfyWorkflowFile.files && comfyWorkflowFile.files[0];
+    comfyWorkflowFilename.textContent = f ? f.name : 'No file chosen';
+    if (f && !comfyWorkflowName.value.trim()) {
+      comfyWorkflowName.value = f.name.replace(/\.json$/i, '').slice(0, 80);
+    }
+  });
+
+  comfyWorkflowUploadBtn.addEventListener('click', async () => {
+    const f = comfyWorkflowFile.files && comfyWorkflowFile.files[0];
+    if (!f) {
+      showToast('Choose a workflow JSON file first', 'error');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('name', comfyWorkflowName.value.trim());
+    fd.append('workflow', f);
+    comfyWorkflowUploadBtn.disabled = true;
+    try {
+      const res = await fetch('/api/comfyui/workflows', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      showToast('Workflow "' + data.workflow.name + '" uploaded', 'success');
+      comfyWorkflowFile.value = '';
+      comfyWorkflowFilename.textContent = 'No file chosen';
+      comfyWorkflowName.value = '';
+      await loadComfyWorkflows();
+    } catch (err) {
+      console.error('Workflow upload failed:', err);
+      showToast('Could not upload workflow: ' + err.message, 'error');
+    } finally {
+      comfyWorkflowUploadBtn.disabled = false;
+    }
+  });
+
+  function queueComfyGeneration(ids) {
+    if (!ids.length) return;
+    fetch('/api/comfyui/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemIds: ids, section: section }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+        return data;
+      })
+      .then((data) => {
+        const jobs = data.jobs || [];
+        for (const j of jobs) comfyUnreported.add(j.id);
+        const queued = data.queued || 0;
+        showToast(
+          queued === 0
+            ? 'No images could be queued for generation'
+            : queued + (queued === 1 ? ' generation queued' : ' generations queued'),
+          queued === 0 ? 'error' : 'success'
+        );
+        startComfyPolling();
+      })
+      .catch((err) => {
+        console.error('Failed to queue generation:', err);
+        showToast('Could not start generation: ' + err.message, 'error');
+      });
+  }
+
+  detailGenerateBtn.addEventListener('click', () => {
+    if (activeItemId) queueComfyGeneration([activeItemId]);
+  });
+
+  selectGenerateBtn.addEventListener('click', () => {
+    queueComfyGeneration(Array.from(selectedIds));
+  });
+
+  function startComfyPolling() {
+    if (comfyPollTimer) return;
+    comfyPollTimer = setInterval(pollComfyQueue, 2000);
+    pollComfyQueue();
+  }
+
+  function stopComfyPolling() {
+    if (comfyPollTimer) {
+      clearInterval(comfyPollTimer);
+      comfyPollTimer = null;
+    }
+  }
+
+  // Poll until every job we queued has a result AND the whole server queue
+  // has drained; then report the batch once (toast for a single job, the
+  // floating results window for a batch).
+  async function pollComfyQueue() {
+    let jobs;
+    try {
+      const res = await fetch('/api/comfyui/queue');
+      if (!res.ok) return;
+      jobs = (await res.json()).jobs || [];
+    } catch (_) {
+      return; // transient network issue; try again next tick
+    }
+    const byId = new Map(jobs.map((j) => [j.id, j]));
+    const known = Array.from(comfyUnreported).map((id) => byId.get(id)).filter(Boolean);
+    if (!known.length) {
+      // The server forgot these jobs (e.g. it restarted) — nothing to report.
+      comfyUnreported.clear();
+      stopComfyPolling();
+      return;
+    }
+    const queueBusy = jobs.some((j) => j.status === 'queued' || j.status === 'running');
+    const allTerminal = known.every((j) => j.status === 'done' || j.status === 'error');
+    if (queueBusy || !allTerminal) return;
+
+    comfyUnreported.clear();
+    stopComfyPolling();
+    await refreshAll(); // new extras may have been imported under existing items
+    if (!detailView.hidden && activeItemId && known.some((j) => j.itemId === activeItemId)) {
+      openDetail(activeItemId); // refresh the on-screen image's extra thumbnails
+    }
+    reportComfyBatch(known);
+  }
+
+  function reportComfyBatch(jobs) {
+    const done = jobs.filter((j) => j.status === 'done');
+    const failed = jobs.length - done.length;
+    const imported = done.reduce((n, j) => n + (j.imported || 0), 0);
+    if (jobs.length === 1) {
+      const j = jobs[0];
+      if (j.status === 'done') {
+        showToast('Imported ' + j.imported + ' generated image' + (j.imported === 1 ? '' : 's') + ' under "' + j.itemName + '"', 'success');
+      } else {
+        showToast('Generation failed for "' + j.itemName + '": ' + (j.error || 'unknown error'), 'error');
+      }
+      return;
+    }
+    comfyStatCount.textContent = String(jobs.length);
+    comfyStatImported.textContent = String(imported);
+    comfyResultsSummary.textContent = done.length + ' completed \u00b7 ' + failed + ' failed \u00b7 ' + imported + ' image' + (imported === 1 ? '' : 's') + ' imported';
+    comfyResultsList.innerHTML = '';
+    for (const j of jobs) {
+      const ok = j.status === 'done';
+      const li = document.createElement('li');
+      li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface';
+
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined text-[18px] shrink-0 ' + (ok ? 'text-light-primary dark:text-dark-primary' : 'text-light-error dark:text-dark-error');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = ok ? 'check_circle' : 'error';
+      li.appendChild(icon);
+
+      const name = document.createElement('span');
+      name.className = 'min-w-0 flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface';
+      name.textContent = j.itemName;
+      name.title = j.itemName;
+      li.appendChild(name);
+
+      const detail = document.createElement('span');
+      detail.className = 'shrink-0 font-mono text-mono-sm ' + (ok ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant' : 'text-light-error dark:text-dark-error');
+      detail.textContent = ok ? '+' + (j.imported || 0) + ' image' + ((j.imported || 0) === 1 ? '' : 's') : (j.error || 'failed');
+      if (!ok) detail.title = j.error || '';
+      li.appendChild(detail);
+
+      comfyResultsList.appendChild(li);
+    }
+    if (typeof comfyResultsModal.showModal === 'function') comfyResultsModal.showModal();
+    else comfyResultsModal.setAttribute('open', '');
+  }
+
+  comfyResultsCloseBtn.addEventListener('click', () => {
+    if (typeof comfyResultsModal.close === 'function') comfyResultsModal.close();
+  });
+  comfyResultsDoneBtn.addEventListener('click', () => {
+    if (typeof comfyResultsModal.close === 'function') comfyResultsModal.close();
+  });
+
   async function bootAuth() {
     let status = null;
     try {
@@ -1258,6 +1965,7 @@
     if (status && status.authenticated) {
       hideAuthOverlay();
       refreshAll();
+      refreshComfyStatus();
     } else if (status && status.hasUsers) {
       showAuthForm('login');
     } else {
@@ -1266,4 +1974,7 @@
   }
 
   bootAuth();
+  // Keep the generate-button visibility in sync if ComfyUI connects/disconnects
+  // or a workflow gets loaded from another tab.
+  setInterval(refreshComfyStatus, 15000);
 })();

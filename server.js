@@ -44,7 +44,10 @@ for (const dir of [DATA_DIR, MEDIA_DIR, ITEMS_DIR, THUMBS_DIR, EXTRAS_DIR, EXTRA
   fs.mkdirSync(dir, { recursive: true });
 }
 
+// Two independent libraries: Caption (bare /api/... routes) and CivAI
+// (/api/civiai/... routes). Media files are shared (item ids are UUIDs).
 const store = new Store(path.join(DATA_DIR, 'library.json'));
+const civiaiStore = new Store(path.join(DATA_DIR, 'civiai-library.json'));
 const auth = new Auth(path.join(DATA_DIR, 'auth.json'));
 
 const dirUpload = multer({
@@ -283,213 +286,239 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-/** Active (non-trashed) items; trashed ones live under /api/trash. */
-app.get('/api/items', (req, res) => {
-  res.json(store.data.items.filter((i) => !i.deletedAt).map((item) => publicItem(item)));
-});
-
-app.get('/api/items/:id', (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  res.json(publicItem(item, { withSdMeta: true }));
-});
-
 /**
- * Directory upload: pairs every image with a same-stem .txt from the same
- * directory, resizes the image, and stores it in the library.
- *
- * Dedupe: an image whose bytes AND description content both match an existing
- * active item is skipped; the same image with a different .txt is imported.
- * When no .txt is present the prompt falls back to embedded SD metadata.
- * Optional multipart fields `galleryId` / `galleryName` pick the destination.
+ * Register the library routes for one section. `base` is the path prefix
+ * ('/api' for Caption, '/api/civiai' for CivAI), `st` is the section's
+ * store, and `mode` selects the directory-upload rules:
+ *   caption — an image is imported only with a readable .txt next to it;
+ *   civiai  — an image is imported only with an embedded SD prompt (a .txt,
+ *             when present, overrides the embedded prompt).
  */
-app.post('/api/upload', dirUpload, async (req, res) => {
-  const files = req.files || [];
-  const result = { imported: 0, withDescription: 0, duplicates: [], skipped: [], errors: [] };
-
-  // ---- Destination gallery ----
-  let targetGalleryId = null;
-  let targetGalleryName = null;
-  const bodyGalleryId = String((req.body && req.body.galleryId) || '').trim();
-  const bodyGalleryName = String((req.body && req.body.galleryName) || '').trim();
-  if (bodyGalleryName) {
-    const gallery = { id: crypto.randomUUID(), name: bodyGalleryName.slice(0, 80), createdAt: new Date().toISOString() };
-    store.data.galleries.push(gallery);
-    targetGalleryId = gallery.id;
-    targetGalleryName = gallery.name;
-  } else if (bodyGalleryId) {
-    const gallery = store.data.galleries.find((g) => g.id === bodyGalleryId);
-    if (!gallery) {
-      for (const f of files) await fsp.unlink(f.path).catch(() => {});
-      return res.status(400).json({ error: 'Unknown gallery' });
-    }
-    targetGalleryId = gallery.id;
-    targetGalleryName = gallery.name;
-  }
-
-  const entries = files.map((f) => {
-    const name = safeName(f.originalname) || f.filename;
-    const base = path.posix.basename(name);
-    const dir = path.posix.dirname(name);
-    const ext = extOf(base);
-    return {
-      tmpPath: f.path,
-      name,
-      base,
-      ext,
-      stem: stemOf(base).toLowerCase(),
-      dir: (dir === '.' ? '' : dir).toLowerCase(),
-      isTxt: ext === '.txt',
-      isImage: IMAGE_EXTS.has(ext),
-    };
+function registerLibraryUploadRoutes(base, st, mode) {
+  /** Active (non-trashed) items; trashed ones live under <base>/trash. */
+  app.get(base + '/items', (req, res) => {
+    res.json(st.data.items.filter((i) => !i.deletedAt).map((item) => publicItem(item)));
   });
 
-  const txtByKey = new Map();
-  for (const e of entries) {
-    if (e.isTxt) txtByKey.set(e.dir + '/' + e.stem, e);
-  }
+  app.get(base + '/items/:id', (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    res.json(publicItem(item, { withSdMeta: true }));
+  });
 
-  // Dedupe keys of every active item: image bytes + description content.
-  // Legacy items without imageHash can never match.
-  const dupKeys = new Set();
-  for (const item of store.data.items) {
-    if (!item.deletedAt && item.imageHash) {
-      dupKeys.add(item.imageHash + '|' + (item.txtName ? item.prompt : ''));
+  /**
+   * Directory upload: pairs every image with a same-stem .txt from the same
+   * directory, resizes the image, and stores it in the library.
+   *
+   * Section rules: Caption imports only images that have a readable .txt
+   * description; CivAI imports only images with an embedded SD prompt (a .txt,
+   * when present, overrides the embedded prompt).
+   *
+   * Dedupe: an image whose bytes AND prompt text both match an existing
+   * active item is skipped; the same image with a different description is
+   * imported. Optional multipart fields `galleryId` / `galleryName` pick the
+   * destination.
+   */
+  app.post(base + '/upload', dirUpload, async (req, res) => {
+    const files = req.files || [];
+    const result = { imported: 0, withDescription: 0, duplicates: [], skipped: [], errors: [] };
+
+    // ---- Destination gallery ----
+    let targetGalleryId = null;
+    let targetGalleryName = null;
+    const bodyGalleryId = String((req.body && req.body.galleryId) || '').trim();
+    const bodyGalleryName = String((req.body && req.body.galleryName) || '').trim();
+    if (bodyGalleryName) {
+      const gallery = { id: crypto.randomUUID(), name: bodyGalleryName.slice(0, 80), createdAt: new Date().toISOString() };
+      st.data.galleries.push(gallery);
+      targetGalleryId = gallery.id;
+      targetGalleryName = gallery.name;
+    } else if (bodyGalleryId) {
+      const gallery = st.data.galleries.find((g) => g.id === bodyGalleryId);
+      if (!gallery) {
+        for (const f of files) await fsp.unlink(f.path).catch(() => {});
+        return res.status(400).json({ error: 'Unknown gallery' });
+      }
+      targetGalleryId = gallery.id;
+      targetGalleryName = gallery.name;
     }
-  }
 
-  for (const e of entries) {
-    if (!e.isImage) continue; // .txt and unknown files are consumed below
-    try {
-      const buf = await fsp.readFile(e.tmpPath);
+    const entries = files.map((f) => {
+      const name = safeName(f.originalname) || f.filename;
+      const entryBase = path.posix.basename(name);
+      const dir = path.posix.dirname(name);
+      const ext = extOf(entryBase);
+      return {
+        tmpPath: f.path,
+        name,
+        base: entryBase,
+        ext,
+        stem: stemOf(entryBase).toLowerCase(),
+        dir: (dir === '.' ? '' : dir).toLowerCase(),
+        isTxt: ext === '.txt',
+        isImage: IMAGE_EXTS.has(ext),
+      };
+    });
 
-      // ---- Pair the .txt and dedupe BEFORE any resizing work ----
-      const txt = txtByKey.get(e.dir + '/' + e.stem);
-      let prompt = '';
-      let txtName = null;
-      if (txt) {
-        try {
-          prompt = (await fsp.readFile(txt.tmpPath, 'utf8')).trim();
-          txtName = txt.base;
-        } catch (_) { /* unreadable txt: fall back to embedded metadata */ }
-      }
-      const imageHash = crypto.createHash('sha256').update(buf).digest('hex');
-      const dupKey = imageHash + '|' + (txtName ? prompt : '');
-      if (dupKeys.has(dupKey)) {
-        result.duplicates.push({
-          file: e.name,
-          reason: txtName ? 'Duplicate image and description' : 'Duplicate image',
-        });
-        continue;
-      }
-      dupKeys.add(dupKey);
-
-      // SD metadata doubles as the prompt fallback when there is no .txt.
-      const sdMeta = await parseSdMetadata(buf, e.base);
-      if (!prompt && sdMeta) prompt = sdMeta.positive || '';
-
-      const id = crypto.randomUUID();
-      const primary = await writeResized(buf, path.join(ITEMS_DIR, id), PRIMARY_MAX_EDGE, JPEG_QUALITY);
-      await writeResized(buf, path.join(THUMBS_DIR, id), THUMB_MAX_EDGE, THUMB_JPEG_QUALITY);
-
-      store.data.items.unshift({
-        id,
-        imageName: e.base,
-        sourcePath: e.name,
-        txtName,
-        prompt,
-        imageHash,
-        sdMeta: sdMeta && (sdMeta.positive || sdMeta.negative || sdMeta.sampler) ? sdMeta : null,
-        ext: primary.ext,
-        width: primary.width,
-        height: primary.height,
-        bytes: primary.bytes,
-        createdAt: new Date().toISOString(),
-        fileCreatedAt: await readImageCreatedAt(buf),
-        galleryId: targetGalleryId,
-        favorite: false,
-        deletedAt: null,
-        extras: [],
-      });
-      result.imported++;
-      if (prompt) result.withDescription++;
-    } catch (err) {
-      result.errors.push({ file: e.name, error: err.message || String(err) });
-    } finally {
-      await fsp.unlink(e.tmpPath).catch(() => {});
+    const txtByKey = new Map();
+    for (const e of entries) {
+      if (e.isTxt) txtByKey.set(e.dir + '/' + e.stem, e);
     }
-  }
 
-  for (const e of entries) {
-    if (!e.isImage) {
-      // .txt files are description candidates; anything else is noise.
-      if (!e.isTxt) result.skipped.push({ file: e.name, reason: 'Not an image or .txt description' });
-      await fsp.unlink(e.tmpPath).catch(() => {});
+    // Dedupe keys of every active item: image bytes + prompt text.
+    // Legacy items without imageHash can never match.
+    const dupKeys = new Set();
+    for (const item of st.data.items) {
+      if (!item.deletedAt && item.imageHash) {
+        const desc = mode === 'civiai' ? (item.prompt || '') : (item.txtName ? item.prompt : '');
+        dupKeys.add(item.imageHash + '|' + desc);
+      }
     }
-  }
 
-  await store.save();
-  res.json({ ...result, galleryId: targetGalleryId, galleryName: targetGalleryName });
-});
+    for (const e of entries) {
+      if (!e.isImage) continue; // .txt and unknown files are consumed below
+      try {
+        const buf = await fsp.readFile(e.tmpPath);
 
-/**
- * "Upload Generated": bulk-upload generated variant images. Each image's
- * embedded SD prompt is compared (character-trigram Dice similarity) with
- * the prompt text of every active library item; a score of at least
- * GENERATED_MATCH_THRESHOLD files the image as a child (extra) of the
- * best-matching item. Images without an embedded SD prompt are ignored,
- * and so are images that match nothing — this route never creates items.
- */
-app.post('/api/upload-generated', dirUpload, async (req, res) => {
-  const files = req.files || [];
-  const result = { filed: [], ignored: [], unmatched: [], skipped: [], errors: [] };
-
-  // Newest first so equal scores deterministically prefer the newest item.
-  const candidates = store.data.items
-    .filter((i) => !i.deletedAt && (i.prompt || '').trim())
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-
-  for (const f of files) {
-    const name = safeName(f.originalname) || f.filename;
-    const base = path.posix.basename(name);
-    const ext = extOf(base);
-    try {
-      if (!IMAGE_EXTS.has(ext)) {
-        result.skipped.push({ file: name, reason: 'Not an image' });
-        continue;
-      }
-      const buf = await fsp.readFile(f.path);
-      const sdMeta = await parseSdMetadata(buf, base);
-      const prompt = sdMeta && (sdMeta.positive || '').trim();
-      if (!prompt) {
-        result.ignored.push({ file: name, reason: 'No embedded SD prompt' });
-        continue;
-      }
-      let best = null;
-      let bestScore = 0;
-      for (const item of candidates) {
-        const score = promptSimilarity(prompt, item.prompt);
-        if (score > bestScore) {
-          bestScore = score;
-          best = item;
+        // ---- Pair the .txt, apply the section rule, dedupe — before resizing ----
+        const txt = txtByKey.get(e.dir + '/' + e.stem);
+        let prompt = '';
+        let txtName = null;
+        let txtError = false;
+        if (txt) {
+          try {
+            prompt = (await fsp.readFile(txt.tmpPath, 'utf8')).trim();
+            txtName = txt.base;
+          } catch (_) { txtError = true; }
         }
-      }
-      if (!best || bestScore < GENERATED_MATCH_THRESHOLD) {
-        result.unmatched.push({ file: name, best: Number(bestScore.toFixed(2)) });
-        continue;
-      }
-      await saveExtraToItem(best, buf, base, { ext: ext || '.img', sdMeta });
-      result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)) });
-    } catch (err) {
-      result.errors.push({ file: name, error: err.message || String(err) });
-    } finally {
-      await fsp.unlink(f.path).catch(() => {});
-    }
-  }
+        const sdMeta = await parseSdMetadata(buf, e.base);
+        if (mode === 'caption') {
+          // Caption imports require a readable .txt description next to the image.
+          if (!txtName) {
+            result.skipped.push({ file: e.name, reason: txtError ? 'Could not read the .txt description' : 'No matching .txt description' });
+            continue;
+          }
+        } else if (!sdMeta || !(sdMeta.positive || '').trim()) {
+          // CivAI imports require an embedded SD prompt.
+          result.skipped.push({ file: e.name, reason: 'No embedded SD prompt' });
+          continue;
+        } else if (!txtName) {
+          prompt = sdMeta.positive || '';
+        }
+        const imageHash = crypto.createHash('sha256').update(buf).digest('hex');
+        const dupKey = imageHash + '|' + prompt;
+        if (dupKeys.has(dupKey)) {
+          result.duplicates.push({
+            file: e.name,
+            reason: txtName ? 'Duplicate image and description' : 'Duplicate image',
+          });
+          continue;
+        }
+        dupKeys.add(dupKey);
 
-  await store.save();
-  res.json(result);
-});
+        const id = crypto.randomUUID();
+        const primary = await writeResized(buf, path.join(ITEMS_DIR, id), PRIMARY_MAX_EDGE, JPEG_QUALITY);
+        await writeResized(buf, path.join(THUMBS_DIR, id), THUMB_MAX_EDGE, THUMB_JPEG_QUALITY);
+
+        st.data.items.unshift({
+          id,
+          imageName: e.base,
+          sourcePath: e.name,
+          txtName,
+          prompt,
+          imageHash,
+          sdMeta: sdMeta && (sdMeta.positive || sdMeta.negative || sdMeta.sampler) ? sdMeta : null,
+          ext: primary.ext,
+          width: primary.width,
+          height: primary.height,
+          bytes: primary.bytes,
+          createdAt: new Date().toISOString(),
+          fileCreatedAt: await readImageCreatedAt(buf),
+          galleryId: targetGalleryId,
+          favorite: false,
+          deletedAt: null,
+          extras: [],
+        });
+        result.imported++;
+        if (mode === 'civiai' ? txtName : prompt) result.withDescription++;
+      } catch (err) {
+        result.errors.push({ file: e.name, error: err.message || String(err) });
+      } finally {
+        await fsp.unlink(e.tmpPath).catch(() => {});
+      }
+    }
+
+    for (const e of entries) {
+      if (!e.isImage) {
+        // .txt files are description candidates; anything else is noise.
+        if (!e.isTxt) result.skipped.push({ file: e.name, reason: 'Not an image or .txt description' });
+        await fsp.unlink(e.tmpPath).catch(() => {});
+      }
+    }
+
+    await st.save();
+    res.json({ ...result, galleryId: targetGalleryId, galleryName: targetGalleryName });
+  });
+
+  /**
+   * "Upload Generated": bulk-upload generated variant images. Each image's
+   * embedded SD prompt is compared (character-trigram Dice similarity) with
+   * the prompt text of every active library item; a score of at least
+   * GENERATED_MATCH_THRESHOLD files the image as a child (extra) of the
+   * best-matching item. Images without an embedded SD prompt are ignored,
+   * and so are images that match nothing — this route never creates items.
+   */
+  app.post(base + '/upload-generated', dirUpload, async (req, res) => {
+    const files = req.files || [];
+    const result = { filed: [], ignored: [], unmatched: [], skipped: [], errors: [] };
+
+    // Newest first so equal scores deterministically prefer the newest item.
+    const candidates = st.data.items
+      .filter((i) => !i.deletedAt && (i.prompt || '').trim())
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    for (const f of files) {
+      const name = safeName(f.originalname) || f.filename;
+      const entryBase = path.posix.basename(name);
+      const ext = extOf(entryBase);
+      try {
+        if (!IMAGE_EXTS.has(ext)) {
+          result.skipped.push({ file: name, reason: 'Not an image' });
+          continue;
+        }
+        const buf = await fsp.readFile(f.path);
+        const sdMeta = await parseSdMetadata(buf, entryBase);
+        const prompt = sdMeta && (sdMeta.positive || '').trim();
+        if (!prompt) {
+          result.ignored.push({ file: name, reason: 'No embedded SD prompt' });
+          continue;
+        }
+        let best = null;
+        let bestScore = 0;
+        for (const item of candidates) {
+          const score = promptSimilarity(prompt, item.prompt);
+          if (score > bestScore) {
+            bestScore = score;
+            best = item;
+          }
+        }
+        if (!best || bestScore < GENERATED_MATCH_THRESHOLD) {
+          result.unmatched.push({ file: name, best: Number(bestScore.toFixed(2)) });
+          continue;
+        }
+        await saveExtraToItem(best, buf, entryBase, { ext: ext || '.img', sdMeta });
+        result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)) });
+      } catch (err) {
+        result.errors.push({ file: name, error: err.message || String(err) });
+      } finally {
+        await fsp.unlink(f.path).catch(() => {});
+      }
+    }
+
+    await st.save();
+    res.json(result);
+  });
+}
 
 /**
  * Store one extra image on an item: original bytes untouched (resizing
@@ -533,139 +562,523 @@ async function saveExtraToItem(item, buf, name, opts = {}) {
   return extra;
 }
 
-/** Remove a single extra image (original + thumbnail) from an item. */
-app.delete('/api/items/:id/extras/:extraId', async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  const idx = (item.extras || []).findIndex((x) => x.id === req.params.extraId);
-  if (idx === -1) return res.status(404).json({ error: 'Extra image not found' });
-  const [extra] = item.extras.splice(idx, 1);
-  await fsp.unlink(path.join(EXTRAS_DIR, extra.id + (extra.ext || ''))).catch(() => {});
-  if (extra.thumbUrl) {
-    await fsp.unlink(path.join(EXTRA_THUMBS_DIR, path.posix.basename(extra.thumbUrl))).catch(() => {});
-  }
-  await store.save();
-  res.json({ ok: true });
-});
+/**
+ * Register the remaining library routes (extras, galleries, item CRUD and
+ * trash) for one section. Same `base`/`st` contract as the upload routes.
+ */
+function registerLibraryCrudRoutes(base, st) {
+  /** Remove a single extra image (original + thumbnail) from an item. */
+  app.delete(base + '/items/:id/extras/:extraId', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    const idx = (item.extras || []).findIndex((x) => x.id === req.params.extraId);
+    if (idx === -1) return res.status(404).json({ error: 'Extra image not found' });
+    const [extra] = item.extras.splice(idx, 1);
+    await fsp.unlink(path.join(EXTRAS_DIR, extra.id + (extra.ext || ''))).catch(() => {});
+    if (extra.thumbUrl) {
+      await fsp.unlink(path.join(EXTRA_THUMBS_DIR, path.posix.basename(extra.thumbUrl))).catch(() => {});
+    }
+    await st.save();
+    res.json({ ok: true });
+  });
 
-/** Attach extra images (kept original so SD metadata survives) to an item. */
-app.post('/api/items/:id/extras', extraUpload, async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
+  /** Attach extra images (kept original so SD metadata survives) to an item. */
+  app.post(base + '/items/:id/extras', extraUpload, async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
 
-  const created = [];
-  const errors = [];
+    const created = [];
+    const errors = [];
 
-  for (const f of req.files || []) {
-    const name = safeName(f.originalname) || 'extra';
-    try {
-      if (!f.mimetype || !f.mimetype.startsWith('image/')) {
-        errors.push({ file: name, error: 'Not an image file' });
-        continue;
+    for (const f of req.files || []) {
+      const name = safeName(f.originalname) || 'extra';
+      try {
+        if (!f.mimetype || !f.mimetype.startsWith('image/')) {
+          errors.push({ file: name, error: 'Not an image file' });
+          continue;
+        }
+        const buf = f.buffer;
+        const extra = await saveExtraToItem(item, buf, name, {
+          ext: MIME_EXTS[f.mimetype] || extOf(name) || '.img',
+        });
+        created.push(publicExtra(extra));
+      } catch (err) {
+        errors.push({ file: name, error: err.message || String(err) });
       }
-      const buf = f.buffer;
-      const extra = await saveExtraToItem(item, buf, name, {
-        ext: MIME_EXTS[f.mimetype] || extOf(name) || '.img',
+    }
+
+    await st.save();
+    res.json({ created, errors });
+  });
+
+  // ---- Galleries ----
+
+  app.get(base + '/galleries', (req, res) => {
+    res.json(st.data.galleries);
+  });
+
+  app.post(base + '/galleries', async (req, res) => {
+    const name = String((req.body && req.body.name) || '').trim();
+    if (!name) return res.status(400).json({ error: 'Gallery name is required' });
+    const gallery = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() };
+    st.data.galleries.push(gallery);
+    await st.save();
+    res.json(gallery);
+  });
+
+  /** Delete a gallery; its images return to the main library. */
+  app.delete(base + '/galleries/:id', async (req, res) => {
+    const idx = st.data.galleries.findIndex((g) => g.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Gallery not found' });
+    st.data.galleries.splice(idx, 1);
+    let moved = 0;
+    for (const item of st.data.items) {
+      if (item.galleryId === req.params.id) {
+        item.galleryId = null;
+        moved++;
+      }
+    }
+    await st.save();
+    res.json({ ok: true, moved });
+  });
+
+  /** Move an item into a gallery, or back to the main library with galleryId: null. */
+  app.patch(base + '/items/:id', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    const body = req.body || {};
+    if (!('galleryId' in body)) return res.status(400).json({ error: 'galleryId is required (null for the main library)' });
+    const { galleryId } = body;
+    if (galleryId !== null) {
+      if (typeof galleryId !== 'string' || !st.data.galleries.some((g) => g.id === galleryId)) {
+        return res.status(400).json({ error: 'Unknown gallery' });
+      }
+    }
+    item.galleryId = galleryId;
+    await st.save();
+    res.json(publicItem(item));
+  });
+
+  app.post(base + '/items/:id/favorite', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    item.favorite = !!(req.body && req.body.favorite);
+    await st.save();
+    res.json(publicItem(item));
+  });
+
+  /** Soft-delete an item (and its extras stay attached) into the trash. */
+  app.delete(base + '/items/:id', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    if (!item.deletedAt) {
+      item.deletedAt = new Date().toISOString();
+      await st.save();
+    }
+    res.json({ ok: true });
+  });
+
+  app.post(base + '/items/:id/restore', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    item.deletedAt = null;
+    await st.save();
+    res.json(publicItem(item));
+  });
+
+  app.get(base + '/trash', (req, res) => {
+    res.json(st.data.items.filter((i) => i.deletedAt).map((item) => publicItem(item)));
+  });
+
+  /** Permanently delete every trashed item, including its files on disk. */
+  app.delete(base + '/trash', async (req, res) => {
+    const doomed = st.data.items.filter((i) => i.deletedAt);
+    for (const item of doomed) {
+      await removeItemFiles(item);
+      const idx = st.data.items.indexOf(item);
+      if (idx !== -1) st.data.items.splice(idx, 1);
+    }
+    await st.save();
+    res.json({ deleted: doomed.length });
+  });
+}
+
+// Caption keeps the bare /api/... paths; CivAI lives under /api/civiai/...
+registerLibraryUploadRoutes('/api', store, 'caption');
+registerLibraryCrudRoutes('/api', store);
+registerLibraryUploadRoutes('/api/civiai', civiaiStore, 'civiai');
+registerLibraryCrudRoutes('/api/civiai', civiaiStore);
+
+// ---- ComfyUI integration ----
+const COMFY_DIR = path.join(DATA_DIR, 'comfyui');
+fs.mkdirSync(COMFY_DIR, { recursive: true });
+
+const COMFY_PROBE_TIMEOUT_MS = 4000;
+const COMFY_PROBE_CACHE_MS = 15 * 1000;
+const COMFY_POLL_INTERVAL_MS = 1500;
+const COMFY_JOB_TIMEOUT_MS = 10 * 60 * 1000;
+const COMFY_JOB_HISTORY_CAP = 200;
+
+/** In-memory generation queue. Jobs stay here (terminal included) so the
+ *  client can poll their outcomes by id; only the most recent CAP are kept. */
+const comfyJobs = [];
+let comfyProcessing = false;
+let comfyProbeCache = { at: 0, url: '', ok: false, error: null, info: null };
+
+function comfyConfig() {
+  if (!store.data.comfyui) store.data.comfyui = { url: '', workflows: [], activeWorkflowId: null };
+  return store.data.comfyui;
+}
+
+function comfyActiveWorkflow() {
+  const cfg = comfyConfig();
+  return cfg.activeWorkflowId ? (cfg.workflows.find((w) => w.id === cfg.activeWorkflowId) || null) : null;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Probe a ComfyUI server. Tries /system_stats first (richer), falls back to
+ *  the root URL so older builds without the endpoint still count as reachable. */
+async function comfyProbe(cfg) {
+  const url = String(cfg.url || '').trim().replace(/\/+$/, '');
+  if (!url) return { ok: false, error: 'No ComfyUI URL set' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), COMFY_PROBE_TIMEOUT_MS);
+  try {
+    let res;
+    try {
+      res = await fetch(url + '/system_stats', { signal: ctrl.signal });
+    } catch (_) {
+      res = null;
+    }
+    if (res && res.ok) {
+      let info = null;
+      try { info = await res.json(); } catch (_) { /* body may not be JSON */ }
+      const sys = info && info.system;
+      return {
+        ok: true,
+        info: sys ? {
+          comfyui_version: sys.comfyui_version || null,
+          python_version: sys.python_version || null,
+          devices: Array.isArray(sys.devices) ? sys.devices.map((d) => d.name).filter(Boolean) : [],
+        } : null,
+      };
+    }
+    // Fallback: any HTTP answer from the root means the server is up.
+    const root = await fetch(url + '/', { signal: ctrl.signal, redirect: 'manual' }).catch(() => null);
+    if (root && root.status < 500) return { ok: true, info: null };
+    return { ok: false, error: 'HTTP ' + (root ? root.status : 'no response') };
+  } catch (err) {
+    if (err && err.name === 'AbortError') return { ok: false, error: 'Timed out after ' + COMFY_PROBE_TIMEOUT_MS / 1000 + 's' };
+    return { ok: false, error: 'Could not reach server' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function comfyReachability(force) {
+  const cfg = comfyConfig();
+  const now = Date.now();
+  if (!force && comfyProbeCache.url === String(cfg.url || '').trim() && now - comfyProbeCache.at < COMFY_PROBE_CACHE_MS) {
+    return comfyProbeCache;
+  }
+  const r = await comfyProbe(cfg);
+  comfyProbeCache = { at: now, url: String(cfg.url || '').trim(), ok: r.ok, error: r.error || null, info: r.info || null };
+  return comfyProbeCache;
+}
+
+/**
+ * Inject the generation prompts into an API-format workflow graph.
+ * Finds every sampler-ish node, follows its `positive` (and, when present,
+ * `negative`) input to the CLIPTextEncode node and overwrites that node's
+ * `text`. The negative prompt is only applied when it is non-empty and the
+ * workflow actually references a negative input — workflows without one
+ * simply ignore it.
+ */
+function applyComfyPrompt(workflow, promptText, negativeText) {
+  const graph = JSON.parse(JSON.stringify(workflow));
+  const targets = { positive: new Set(), negative: new Set() };
+  for (const id of Object.keys(graph)) {
+    const node = graph[id];
+    if (!node || typeof node.class_type !== 'string' || !/sampler/i.test(node.class_type)) continue;
+    const inputs = node.inputs || {};
+    if (Array.isArray(inputs.positive) && inputs.positive[0] != null) targets.positive.add(String(inputs.positive[0]));
+    if (Array.isArray(inputs.negative) && inputs.negative[0] != null) targets.negative.add(String(inputs.negative[0]));
+  }
+  if (!targets.positive.size) throw new Error('Workflow has no sampler node with a positive prompt input');
+  let touched = 0;
+  for (const id of targets.positive) {
+    const node = graph[id];
+    if (node && node.inputs && Object.prototype.hasOwnProperty.call(node.inputs, 'text')) {
+      node.inputs.text = promptText;
+      touched++;
+    }
+  }
+  if (!touched) throw new Error('The workflow\u2019s prompt node has no "text" input');
+  const negative = String(negativeText || '').trim();
+  if (negative) {
+    for (const id of targets.negative) {
+      const node = graph[id];
+      if (node && node.inputs && Object.prototype.hasOwnProperty.call(node.inputs, 'text')) {
+        node.inputs.text = negative;
+      }
+    }
+  }
+  return graph;
+}
+
+async function fetchComfyOutputs(base, outputs) {
+  const bufs = [];
+  for (const nodeId of Object.keys(outputs || {})) {
+    const images = (outputs[nodeId] && outputs[nodeId].images) || [];
+    for (const img of images) {
+      if (img.type && img.type !== 'output') continue;
+      const qs = new URLSearchParams({
+        filename: img.filename || '',
+        subfolder: img.subfolder || '',
+        type: img.type || 'output',
       });
-      created.push(publicExtra(extra));
-    } catch (err) {
-      errors.push({ file: name, error: err.message || String(err) });
+      try {
+        const res = await fetch(base + '/view?' + qs.toString());
+        if (!res.ok) continue;
+        bufs.push(Buffer.from(await res.arrayBuffer()));
+      } catch (_) { /* skip unreadable outputs */ }
     }
   }
+  return bufs;
+}
 
-  await store.save();
-  res.json({ created, errors });
-});
-
-// ---- Galleries ----
-
-app.get('/api/galleries', (req, res) => {
-  res.json(store.data.galleries);
-});
-
-app.post('/api/galleries', async (req, res) => {
-  const name = String((req.body && req.body.name) || '').trim();
-  if (!name) return res.status(400).json({ error: 'Gallery name is required' });
-  const gallery = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() };
-  store.data.galleries.push(gallery);
-  await store.save();
-  res.json(gallery);
-});
-
-/** Delete a gallery; its images return to the main library. */
-app.delete('/api/galleries/:id', async (req, res) => {
-  const idx = store.data.galleries.findIndex((g) => g.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'Gallery not found' });
-  store.data.galleries.splice(idx, 1);
-  let moved = 0;
-  for (const item of store.data.items) {
-    if (item.galleryId === req.params.id) {
-      item.galleryId = null;
-      moved++;
+async function pollComfyHistory(base, promptId) {
+  const deadline = Date.now() + COMFY_JOB_TIMEOUT_MS;
+  let completed = false;
+  while (Date.now() < deadline) {
+    await sleep(COMFY_POLL_INTERVAL_MS);
+    let entry = null;
+    try {
+      const res = await fetch(base + '/history/' + encodeURIComponent(promptId));
+      if (res.ok) entry = (await res.json())[promptId] || null;
+    } catch (_) { /* transient; keep polling */ }
+    if (!entry) continue;
+    const st = entry.status || {};
+    if (st.status_str === 'error') {
+      throw new Error('ComfyUI reported an error: ' + JSON.stringify(st.status_msg || st.messages || st.status_str).slice(0, 240));
     }
+    if (entry.outputs && Object.keys(entry.outputs).length) return entry.outputs;
+    if (st.completed || st.status_str === 'success') { completed = true; break; }
   }
-  await store.save();
-  res.json({ ok: true, moved });
-});
+  if (completed) throw new Error('Workflow finished but returned no output images');
+  throw new Error('Timed out after ' + Math.round(COMFY_JOB_TIMEOUT_MS / 60000) + ' minutes');
+}
 
-/** Move an item into a gallery, or back to the main library with galleryId: null. */
-app.patch('/api/items/:id', async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  const body = req.body || {};
-  if (!('galleryId' in body)) return res.status(400).json({ error: 'galleryId is required (null for the main library)' });
-  const { galleryId } = body;
-  if (galleryId !== null) {
-    if (typeof galleryId !== 'string' || !store.data.galleries.some((g) => g.id === galleryId)) {
-      return res.status(400).json({ error: 'Unknown gallery' });
+async function runComfyJob(job) {
+  const cfg = comfyConfig();
+  const wf = comfyActiveWorkflow();
+  if (!wf) throw new Error('No workflow is loaded');
+  let graph;
+  try {
+    graph = JSON.parse(await fsp.readFile(path.join(COMFY_DIR, wf.id + '.json'), 'utf8'));
+  } catch (_) {
+    throw new Error('Workflow file is missing or unreadable — upload it again');
+  }
+  const st = job.section === 'civiai' ? civiaiStore : store;
+  const promptGraph = applyComfyPrompt(graph, job.prompt, job.negative || '');
+  const base = String(cfg.url || '').trim().replace(/\/+$/, '');
+
+  const submitRes = await fetch(base + '/prompt', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: promptGraph, client_id: 'promptgallery-' + job.id }),
+  });
+  if (!submitRes.ok) {
+    const body = await submitRes.json().catch(() => ({}));
+    const detail = body.error ? (body.error.message || body.error) : ('HTTP ' + submitRes.status);
+    throw new Error('ComfyUI rejected the prompt: ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 240));
+  }
+  const submitBody = await submitRes.json().catch(() => ({}));
+  if (!submitBody.prompt_id) throw new Error('ComfyUI did not return a prompt id');
+
+  const outputs = await pollComfyHistory(base, submitBody.prompt_id);
+  const bufs = await fetchComfyOutputs(base, outputs);
+  if (!bufs.length) throw new Error('Workflow produced no downloadable output images');
+
+  const item = st.data.items.find((i) => i.id === job.itemId && !i.deletedAt);
+  if (!item) throw new Error('Image no longer exists');
+  const stem = job.itemName.replace(/\.[^.]+$/, '') || 'generated';
+  let imported = 0;
+  for (let i = 0; i < bufs.length; i++) {
+    const name = (bufs.length > 1 ? stem + '-comfy-' + (i + 1) : stem + '-comfy') + '.png';
+    await saveExtraToItem(item, bufs[i], name, { ext: '.png', sdMeta: null });
+    imported++;
+  }
+  await st.save();
+  job.status = 'done';
+  job.imported = imported;
+  job.error = null;
+  job.finishedAt = Date.now();
+}
+
+/** Serial pump: one job at a time, so a single generate queues behind a
+ *  running batch exactly like another batch job would. */
+async function processComfyQueue() {
+  if (comfyProcessing) return;
+  comfyProcessing = true;
+  try {
+    for (;;) {
+      const job = comfyJobs.find((j) => j.status === 'queued');
+      if (!job) break;
+      job.status = 'running';
+      job.startedAt = Date.now();
+      try {
+        await runComfyJob(job);
+      } catch (err) {
+        job.status = 'error';
+        job.error = String((err && err.message) || err).slice(0, 300);
+        job.finishedAt = Date.now();
+        console.error('ComfyUI job ' + job.id + ' failed:', job.error);
+      }
     }
+  } finally {
+    comfyProcessing = false;
   }
-  item.galleryId = galleryId;
-  await store.save();
-  res.json(publicItem(item));
+}
+
+function comfyJobPublic(j) {
+  return {
+    id: j.id,
+    itemId: j.itemId,
+    itemName: j.itemName,
+    status: j.status,
+    error: j.error || null,
+    imported: j.imported || 0,
+  };
+}
+
+const comfyWorkflowUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+}).any();
+
+app.get('/api/comfyui/status', async (req, res) => {
+  const cfg = comfyConfig();
+  const reach = await comfyReachability(false);
+  res.json({
+    url: cfg.url,
+    connected: reach.ok,
+    error: reach.error,
+    info: reach.info,
+    workflow: comfyActiveWorkflow() ? { id: comfyActiveWorkflow().id, name: comfyActiveWorkflow().name } : null,
+  });
 });
 
-app.post('/api/items/:id/favorite', async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  item.favorite = !!(req.body && req.body.favorite);
+app.post('/api/comfyui/settings', async (req, res) => {
+  const cfg = comfyConfig();
+  cfg.url = String((req.body && req.body.url) || '').trim().slice(0, 300);
   await store.save();
-  res.json(publicItem(item));
+  res.json({ url: cfg.url });
 });
 
-/** Soft-delete an item (and its extras stay attached) into the trash. */
-app.delete('/api/items/:id', async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  if (!item.deletedAt) {
-    item.deletedAt = new Date().toISOString();
+app.post('/api/comfyui/test', async (req, res) => {
+  const cfg = comfyConfig();
+  const url = req.body && typeof req.body.url === 'string' ? req.body.url.trim().slice(0, 300) : cfg.url;
+  if (url !== cfg.url) {
+    cfg.url = url;
     await store.save();
   }
+  const reach = await comfyReachability(true);
+  res.json({ ok: reach.ok, error: reach.error, info: reach.info, url: cfg.url });
+});
+
+app.get('/api/comfyui/workflows', (req, res) => {
+  const cfg = comfyConfig();
+  res.json({ workflows: cfg.workflows, activeWorkflowId: cfg.activeWorkflowId });
+});
+
+app.post('/api/comfyui/workflows', comfyWorkflowUpload, async (req, res) => {
+  const cfg = comfyConfig();
+  const files = req.files || [];
+  const file = files.find((f) => f.originalname && f.originalname.toLowerCase().endsWith('.json')) || files[0];
+  if (!file) return res.status(400).json({ error: 'No workflow file provided' });
+  let parsed;
+  try {
+    parsed = JSON.parse(file.buffer.toString('utf8'));
+  } catch (_) {
+    return res.status(400).json({ error: 'That file is not valid JSON' });
+  }
+  const isGraph = parsed && typeof parsed === 'object' && !Array.isArray(parsed) &&
+    Object.values(parsed).some((v) => v && typeof v === 'object' && typeof v.class_type === 'string');
+  if (!isGraph) {
+    return res.status(400).json({ error: 'Not a ComfyUI API-format workflow — export it with "Save (API Format)"' });
+  }
+  const fallbackName = path.posix.basename(file.originalname || 'workflow').replace(/\.json$/i, '');
+  const name = String((req.body && req.body.name) || '').trim().slice(0, 80) || fallbackName.slice(0, 80) || 'workflow';
+  const id = crypto.randomUUID();
+  try {
+    await fsp.writeFile(path.join(COMFY_DIR, id + '.json'), JSON.stringify(parsed, null, 2));
+  } catch (err) {
+    return res.status(500).json({ error: 'Could not store the workflow: ' + err.message });
+  }
+  const wf = { id, name, createdAt: new Date().toISOString() };
+  cfg.workflows.push(wf);
+  await store.save();
+  res.json({ workflow: wf });
+});
+
+app.post('/api/comfyui/workflows/:id/load', async (req, res) => {
+  const cfg = comfyConfig();
+  const wf = cfg.workflows.find((w) => w.id === req.params.id);
+  if (!wf) return res.status(404).json({ error: 'Workflow not found' });
+  cfg.activeWorkflowId = wf.id;
+  await store.save();
+  res.json({ workflow: { id: wf.id, name: wf.name } });
+});
+
+app.delete('/api/comfyui/workflows/:id', async (req, res) => {
+  const cfg = comfyConfig();
+  const idx = cfg.workflows.findIndex((w) => w.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Workflow not found' });
+  const [wf] = cfg.workflows.splice(idx, 1);
+  if (cfg.activeWorkflowId === wf.id) cfg.activeWorkflowId = null;
+  await fsp.rm(path.join(COMFY_DIR, wf.id + '.json'), { force: true });
+  await store.save();
   res.json({ ok: true });
 });
 
-app.post('/api/items/:id/restore', async (req, res) => {
-  const item = store.data.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Item not found' });
-  item.deletedAt = null;
-  await store.save();
-  res.json(publicItem(item));
-});
+app.post('/api/comfyui/generate', async (req, res) => {
+  const cfg = comfyConfig();
+  const wf = comfyActiveWorkflow();
+  if (!cfg.url || !wf) return res.status(400).json({ error: 'Set a ComfyUI URL and load a workflow first' });
+  const ids = Array.isArray(req.body && req.body.itemIds) ? req.body.itemIds.map(String) : [];
+  if (!ids.length) return res.status(400).json({ error: 'No images selected' });
+  // The section picks which library the selected images live in; CivAI jobs
+  // additionally carry the item's embedded negative prompt.
+  const section = String((req.body && req.body.section) || '') === 'civiai' ? 'civiai' : 'caption';
+  const st = section === 'civiai' ? civiaiStore : store;
+  const reach = await comfyReachability(false);
+  if (!reach.ok) return res.status(503).json({ error: 'The ComfyUI server is not reachable' });
 
-app.get('/api/trash', (req, res) => {
-  res.json(store.data.items.filter((i) => i.deletedAt).map((item) => publicItem(item)));
-});
-
-/** Permanently delete every trashed item, including its files on disk. */
-app.delete('/api/trash', async (req, res) => {
-  const doomed = store.data.items.filter((i) => i.deletedAt);
-  for (const item of doomed) {
-    await removeItemFiles(item);
-    const idx = store.data.items.indexOf(item);
-    if (idx !== -1) store.data.items.splice(idx, 1);
+  const jobs = [];
+  for (const id of ids) {
+    const item = st.data.items.find((i) => i.id === id && !i.deletedAt);
+    if (!item) {
+      jobs.push({ id: crypto.randomUUID(), itemId: id, itemName: id, prompt: '', negative: '', section, status: 'error', error: 'Image no longer exists', imported: 0, enqueuedAt: Date.now(), finishedAt: Date.now() });
+      continue;
+    }
+    const prompt = String(item.prompt || '').trim();
+    if (!prompt) {
+      jobs.push({ id: crypto.randomUUID(), itemId: item.id, itemName: item.imageName, prompt: '', negative: '', section, status: 'error', error: 'This image has no prompt text', imported: 0, enqueuedAt: Date.now(), finishedAt: Date.now() });
+      continue;
+    }
+    const negative = section === 'civiai' ? String((item.sdMeta && item.sdMeta.negative) || '').trim() : '';
+    jobs.push({ id: crypto.randomUUID(), itemId: item.id, itemName: item.imageName, prompt, negative, section, status: 'queued', error: null, imported: 0, enqueuedAt: Date.now() });
   }
-  await store.save();
-  res.json({ deleted: doomed.length });
+  comfyJobs.push(...jobs);
+  while (comfyJobs.length > COMFY_JOB_HISTORY_CAP) comfyJobs.shift();
+  res.json({ queued: jobs.filter((j) => j.status === 'queued').length, jobs: jobs.map(comfyJobPublic) });
+  processComfyQueue();
+});
+
+app.get('/api/comfyui/queue', (req, res) => {
+  res.json({ jobs: comfyJobs.map(comfyJobPublic) });
 });
 
 // eslint-disable-next-line no-unused-vars
@@ -679,6 +1092,7 @@ app.use((err, req, res, next) => {
 
 async function main() {
   await store.load();
+  await civiaiStore.load();
   await auth.load();
   if (auth.setupToken) {
     console.log('');
@@ -695,7 +1109,7 @@ async function main() {
   const pruner = setInterval(() => auth.pruneSessions(), 60 * 60 * 1000);
   pruner.unref();
   app.listen(PORT, () => {
-    console.log(`PromptGallery running at http://localhost:${PORT} (${store.data.items.length} items in library)`);
+    console.log(`PromptGallery running at http://localhost:${PORT} (caption: ${store.data.items.length} items, civai: ${civiaiStore.data.items.length} items)`);
   });
 }
 
