@@ -929,6 +929,35 @@ async function pollComfyHistory(base, promptId) {
   throw new Error('Timed out after ' + Math.round(COMFY_JOB_TIMEOUT_MS / 60000) + ' minutes');
 }
 
+/**
+ * Sampler/checkpoint/latent parameters for the SD data card of generated
+ * images. ComfyUI does not embed prompts in its output PNGs, so
+ * runComfyJob rebuilds the card from the job and the workflow graph that
+ * was submitted. Values are strings to match parseSdMetadata's shape.
+ */
+function comfyWorkflowParams(graph) {
+  const out = { model: '', sampler: '', steps: '', cfg: '', seed: '', size: '' };
+  for (const id of Object.keys(graph || {})) {
+    const node = graph[id];
+    if (!node || typeof node.class_type !== 'string') continue;
+    const inputs = node.inputs || {};
+    const ct = node.class_type;
+    if (/checkpointloader/i.test(ct) && inputs.ckpt_name != null && !out.model) {
+      out.model = String(inputs.ckpt_name);
+    }
+    if (/sampler/i.test(ct)) {
+      if (inputs.sampler_name != null && !out.sampler) out.sampler = String(inputs.sampler_name);
+      if (inputs.steps != null && !out.steps) out.steps = String(inputs.steps);
+      if (inputs.cfg != null && !out.cfg) out.cfg = String(inputs.cfg);
+      if (inputs.seed != null && !out.seed) out.seed = String(inputs.seed);
+    }
+    if (/emptylatentimage/i.test(ct) && inputs.width != null && inputs.height != null && !out.size) {
+      out.size = inputs.width + 'x' + inputs.height;
+    }
+  }
+  return out;
+}
+
 async function runComfyJob(job) {
   const cfg = comfyConfig();
   const wf = comfyActiveWorkflow();
@@ -963,10 +992,25 @@ async function runComfyJob(job) {
   const item = st.data.items.find((i) => i.id === job.itemId && !i.deletedAt);
   if (!item) throw new Error('Image no longer exists');
   const stem = job.itemName.replace(/\.[^.]+$/, '') || 'generated';
+  // ComfyUI does not embed the prompt in its output PNGs, so the generated
+  // children's SD card is rebuilt from the job and the submitted workflow.
+  const params = comfyWorkflowParams(graph);
+  const sdMeta = {
+    format: 'ComfyUI (generated)',
+    positive: job.prompt,
+    negative: job.negative || '',
+    model: params.model,
+    sampler: params.sampler,
+    steps: params.steps,
+    cfg: params.cfg,
+    seed: params.seed,
+    size: params.size,
+    raw: '',
+  };
   let imported = 0;
   for (let i = 0; i < bufs.length; i++) {
     const name = (bufs.length > 1 ? stem + '-comfy-' + (i + 1) : stem + '-comfy') + '.png';
-    await saveExtraToItem(item, bufs[i], name, { ext: '.png', sdMeta: null });
+    await saveExtraToItem(item, bufs[i], name, { ext: '.png', sdMeta });
     imported++;
   }
   await st.save();

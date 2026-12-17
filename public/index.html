@@ -941,6 +941,40 @@
     ></div>
   </div>
 
+  <!-- Floating generation progress banner (bottom-center; live ComfyUI batch status) -->
+  <div
+    id="gen-status-banner"
+    hidden
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
+  >
+    <div class="flex items-start justify-between gap-gutter-md">
+      <div class="flex items-start gap-gutter-sm min-w-0">
+        <span id="gen-status-icon-box" class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md border border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary">
+          <span id="gen-status-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
+        </span>
+        <span id="gen-status-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-snug pt-1" data-design-text-token="title-md">Generating</span>
+      </div>
+      <div class="flex items-center gap-gutter-sm shrink-0 pt-1">
+        <span id="gen-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
+        <button id="gen-status-dismiss-btn" type="button" aria-label="Dismiss generation progress" class="inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+    <p id="gen-status-text" role="status" class="m-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm"></p>
+    <div
+      id="gen-progress-track"
+      role="progressbar"
+      aria-label="Generation progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+      class="relative w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
+    >
+      <div id="gen-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+    </div>
+  </div>
+
   <!-- Centered result toast (in-app; appears over whichever view is open) -->
   <div
     id="toast"

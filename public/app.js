@@ -173,6 +173,14 @@
   const comfyResultsList = $('comfy-results-list');
   const comfyResultsCloseBtn = $('comfy-results-close-btn');
   const comfyResultsDoneBtn = $('comfy-results-done-btn');
+  const genStatusBanner = $('gen-status-banner');
+  const genStatusIcon = $('gen-status-icon');
+  const genStatusTitle = $('gen-status-title');
+  const genStatusText = $('gen-status-text');
+  const genProgressPercent = $('gen-progress-percent');
+  const genProgressTrack = $('gen-progress-track');
+  const genProgressFill = $('gen-progress-fill');
+  const genStatusDismissBtn = $('gen-status-dismiss-btn');
 
   // ---- State ----
   let items = [];        // active (non-trashed) items
@@ -200,7 +208,10 @@
   let comfyWorkflows = [];
   let comfyActiveWorkflowId = null;
   const comfyUnreported = new Set(); // job ids whose outcome the user has not been told about yet
+  const comfyApplied = new Set();   // done-job ids whose extras were already pulled into the UI
   let comfyPollTimer = null;
+  let genBannerDismissed = false;   // user hid the progress banner for the current batch
+  let genHideTimer = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -2272,6 +2283,61 @@
     }
   });
 
+  // ---- Generation progress banner (bottom-center card; live batch status) ----
+  function hideGenStatus() {
+    clearTimeout(genHideTimer);
+    genHideTimer = null;
+    genStatusBanner.hidden = true;
+  }
+
+  genStatusDismissBtn.addEventListener('click', () => {
+    genBannerDismissed = true;
+    hideGenStatus();
+  });
+
+  /**
+   * Live progress for the batch we queued: how many are finished, which one
+   * is running, and how many are still waiting. Called right after queueing
+   * and on every queue poll, so the banner appears immediately and tracks
+   * each job as it completes.
+   */
+  function renderGenProgress(known) {
+    if (genBannerDismissed) return;
+    const total = known.length;
+    const done = known.filter((j) => j.status === 'done').length;
+    const failed = known.filter((j) => j.status === 'error').length;
+    const finished = done + failed;
+    const running = known.find((j) => j.status === 'running');
+    const queuedCount = known.filter((j) => j.status === 'queued').length;
+    const allDone = total > 0 && finished === total;
+    const pct = total > 0 ? Math.round((finished / total) * 100) : 0;
+
+    clearTimeout(genHideTimer);
+    genStatusBanner.hidden = false;
+    genStatusIcon.textContent = allDone ? (failed ? 'error' : 'check_circle') : 'sync';
+    genStatusIcon.classList.toggle('animate-spin', !allDone);
+    genStatusTitle.textContent = 'Generating';
+    let message;
+    if (running) {
+      message = 'Finished ' + finished + '/' + total + ' \u2014 generating ' + running.itemName;
+    } else if (allDone) {
+      message = done + ' of ' + total + ' generation' + (total === 1 ? '' : 's') + ' complete' +
+        (failed ? ' \u00b7 ' + failed + ' failed' : '');
+    } else {
+      message = 'Finished ' + finished + '/' + total + ' \u2014 ' + queuedCount + ' queued';
+    }
+    genStatusText.textContent = message;
+    genStatusText.title = message;
+    genProgressPercent.textContent = pct + '%';
+    genProgressTrack.setAttribute('aria-valuenow', String(pct));
+    genProgressFill.style.width = pct + '%';
+    if (allDone) {
+      // Linger briefly so the final state is readable, then dismiss — the
+      // results toast / results window reports the outcome.
+      genHideTimer = setTimeout(hideGenStatus, failed ? 6000 : 4000);
+    }
+  }
+
   function queueComfyGeneration(ids) {
     if (!ids.length) return;
     fetch('/api/comfyui/generate', {
@@ -2287,13 +2353,16 @@
       .then((data) => {
         const jobs = data.jobs || [];
         for (const j of jobs) comfyUnreported.add(j.id);
+        comfyApplied.clear();
         const queued = data.queued || 0;
-        showToast(
-          queued === 0
-            ? 'No images could be queued for generation'
-            : queued + (queued === 1 ? ' generation queued' : ' generations queued'),
-          queued === 0 ? 'error' : 'success'
-        );
+        if (queued > 0) {
+          // The banner is the progress notification; show it immediately
+          // from the queue response instead of waiting for the first poll.
+          genBannerDismissed = false;
+          renderGenProgress(jobs);
+        } else {
+          showToast('No images could be queued for generation', 'error');
+        }
         startComfyPolling();
       })
       .catch((err) => {
@@ -2323,9 +2392,29 @@
     }
   }
 
+  /**
+   * A job just finished: pull fresh library data so its newly generated
+   * child images appear right away (gallery card strip + the open detail
+   * view's thumbnail grid), without waiting for the rest of the batch.
+   */
+  async function applyComfyJobResult(job) {
+    try {
+      await loadItems();
+      renderAll();
+      if (!detailView.hidden && activeItemId === job.itemId) {
+        const fresh = items.find((x) => x.id === job.itemId);
+        if (fresh) renderExtraThumbnails(fresh);
+      }
+    } catch (err) {
+      console.error('Failed to refresh library after generation:', err);
+    }
+  }
+
   // Poll until every job we queued has a result AND the whole server queue
-  // has drained; then report the batch once (toast for a single job, the
-  // floating results window for a batch).
+  // has drained. Each finished job is applied to the library UI as soon as
+  // it lands — generated children show up one by one instead of only at
+  // the end of the batch — and the batch is reported once everything is
+  // done (toast for a single job, the floating results window for a batch).
   async function pollComfyQueue() {
     let jobs;
     try {
@@ -2340,19 +2429,25 @@
     if (!known.length) {
       // The server forgot these jobs (e.g. it restarted) — nothing to report.
       comfyUnreported.clear();
+      comfyApplied.clear();
+      hideGenStatus();
       stopComfyPolling();
       return;
     }
+    for (const j of known) {
+      if (j.status === 'done' && !comfyApplied.has(j.id)) {
+        comfyApplied.add(j.id);
+        await applyComfyJobResult(j);
+      }
+    }
+    renderGenProgress(known);
     const queueBusy = jobs.some((j) => j.status === 'queued' || j.status === 'running');
     const allTerminal = known.every((j) => j.status === 'done' || j.status === 'error');
     if (queueBusy || !allTerminal) return;
 
     comfyUnreported.clear();
+    comfyApplied.clear();
     stopComfyPolling();
-    await refreshAll(); // new extras may have been imported under existing items
-    if (!detailView.hidden && activeItemId && known.some((j) => j.itemId === activeItemId)) {
-      openDetail(activeItemId); // refresh the on-screen image's extra thumbnails
-    }
     reportComfyBatch(known);
   }
 
