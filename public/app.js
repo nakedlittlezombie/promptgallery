@@ -558,11 +558,7 @@
 
   selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode));
 
-  selectClearBtn.addEventListener('click', () => {
-    selectedIds.clear();
-    updateSelectBar();
-    renderGallery();
-  });
+  selectClearBtn.addEventListener('click', () => setSelectMode(false));
 
   selectMoveBtn.addEventListener('click', async () => {
     const ids = Array.from(selectedIds);
@@ -1575,7 +1571,32 @@
     if (typeof uploadResultsModal.close === 'function') uploadResultsModal.close();
   });
 
+  // Uploads run one at a time (they share the status banner and results
+  // modal); anything started while one is running is queued and runs when
+  // the slot frees up.
   let uploadInFlight = false;
+  const uploadQueue = [];
+
+  /** Start the next queued upload, or release the slot when none remain. */
+  function runNextUpload() {
+    const next = uploadQueue.shift();
+    if (!next) {
+      uploadInFlight = false;
+      return;
+    }
+    uploadInFlight = true;
+    next();
+  }
+
+  function startUpload(job) {
+    if (uploadInFlight) {
+      uploadQueue.push(job);
+      showToast('Upload queued \u2014 it starts when the current upload finishes', 'info');
+      return;
+    }
+    uploadInFlight = true;
+    job();
+  }
 
   /**
    * Upload [{ file, relPath }] entries to the active section's /api/upload.
@@ -1584,11 +1605,10 @@
    * passes nothing and uses the destination remembered in localStorage.
    */
   function uploadDirectory(entries, destOverride) {
-    if (uploadInFlight) {
-      showToast('An upload is already in progress', 'info');
-      return;
-    }
-    uploadInFlight = true;
+    startUpload(() => runDirectoryUpload(entries, destOverride));
+  }
+
+  function runDirectoryUpload(entries, destOverride) {
     resetUploadProcessing();
     setUploadStatus('sync', 'Image upload', 'Uploading ' + entries.length + ' files\u2026', 0);
     showGallery();
@@ -1618,50 +1638,57 @@
       }
     };
     xhr.onload = () => {
-      uploadInFlight = false;
-      const result = stream.takeResult();
-      if (xhr.status === 401) {
-        setUploadStatus('lock', 'Image upload', 'Session expired \u2014 sign in again', 100);
-        requireLogin();
-        return;
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && result) {
-        const n = result.imported;
-        const galName = dest.mode === 'gallery' ? ((galleries.find((g) => g.id === dest.galleryId) || {}).name || '') : '';
-        const destLabel = result.galleryName || galName;
-        const destText = destLabel ? '\u201C' + destLabel + '\u201D' : 'the main library';
-        let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into ' + destText + '.';
-        if (result.duplicates && result.duplicates.length) {
-          msg += ' ' + result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped.';
+      try {
+        const result = stream.takeResult();
+        if (xhr.status === 401) {
+          uploadQueue.length = 0; // queued uploads would all fail with 401 too
+          setUploadStatus('lock', 'Image upload', 'Session expired \u2014 sign in again', 100);
+          requireLogin();
+          return;
         }
-        if (result.errors && result.errors.length) msg += ' ' + result.errors.length + ' failed.';
-        setUploadStatus(n > 0 ? 'check_circle' : 'info', 'Image upload', msg, 100);
-        const skippedImages = (result.skipped || []).filter((s) => !/\.txt$/i.test(s.file));
-        openUploadResultsModal({
-          title: 'Upload results',
-          summary: n + ' image' + (n === 1 ? '' : 's') + ' imported to ' + destText,
-          countLabel: 'Images processed',
-          count: n + (result.duplicates || []).length + skippedImages.length + (result.errors || []).length,
-          matchedLabel: 'Details matched',
-          matched: n,
-          rows: [
-            ...(result.importedFiles || []).map((f) => ({ thumb: f.thumbUrl, kind: 'ok', text: f.file, detail: f.dimensions + ' \u00b7 ' + f.bytesLabel })),
-            ...(result.duplicates || []).map((d) => ({ icon: 'content_copy', kind: 'skip', text: d.file, detail: d.reason })),
-            ...skippedImages.map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
-            ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
-          ],
-        });
-        refreshAll();
-      } else {
-        const msg = (result && result.error) || ('HTTP ' + xhr.status);
-        setUploadStatus('error', 'Image upload', 'Upload failed: ' + msg, 100);
-        showToast('Upload failed: ' + msg, 'error');
+        if (xhr.status >= 200 && xhr.status < 300 && result) {
+          const n = result.imported;
+          const galName = dest.mode === 'gallery' ? ((galleries.find((g) => g.id === dest.galleryId) || {}).name || '') : '';
+          const destLabel = result.galleryName || galName;
+          const destText = destLabel ? '\u201C' + destLabel + '\u201D' : 'the main library';
+          let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into ' + destText + '.';
+          if (result.duplicates && result.duplicates.length) {
+            msg += ' ' + result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped.';
+          }
+          if (result.errors && result.errors.length) msg += ' ' + result.errors.length + ' failed.';
+          setUploadStatus(n > 0 ? 'check_circle' : 'info', 'Image upload', msg, 100);
+          const skippedImages = (result.skipped || []).filter((s) => !/\.txt$/i.test(s.file));
+          openUploadResultsModal({
+            title: 'Upload results',
+            summary: n + ' image' + (n === 1 ? '' : 's') + ' imported to ' + destText,
+            countLabel: 'Images processed',
+            count: n + (result.duplicates || []).length + skippedImages.length + (result.errors || []).length,
+            matchedLabel: 'Details matched',
+            matched: n,
+            rows: [
+              ...(result.importedFiles || []).map((f) => ({ thumb: f.thumbUrl, kind: 'ok', text: f.file, detail: f.dimensions + ' \u00b7 ' + f.bytesLabel })),
+              ...(result.duplicates || []).map((d) => ({ icon: 'content_copy', kind: 'skip', text: d.file, detail: d.reason })),
+              ...skippedImages.map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
+              ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
+            ],
+          });
+          refreshAll();
+        } else {
+          const msg = (result && result.error) || ('HTTP ' + xhr.status);
+          setUploadStatus('error', 'Image upload', 'Upload failed: ' + msg, 100);
+          showToast('Upload failed: ' + msg, 'error');
+        }
+      } finally {
+        runNextUpload();
       }
     };
     xhr.onerror = () => {
-      uploadInFlight = false;
-      setUploadStatus('error', 'Image upload', 'Upload failed \u2014 network error', 100);
-      showToast('Upload failed \u2014 network error', 'error');
+      try {
+        setUploadStatus('error', 'Image upload', 'Upload failed \u2014 network error', 100);
+        showToast('Upload failed \u2014 network error', 'error');
+      } finally {
+        runNextUpload();
+      }
     };
     xhr.send(form);
   }
@@ -1766,6 +1793,10 @@
    * `entries`: [{ file, relPath }] from the directory picker.
    */
   function uploadGenerated(entries) {
+    startUpload(() => runGeneratedUpload(entries));
+  }
+
+  function runGeneratedUpload(entries) {
     resetUploadProcessing();
     setUploadStatus('auto_awesome', 'Generated upload', 'Uploading ' + entries.length + ' generated images\u2026', 0);
     showGallery();
@@ -1792,46 +1823,55 @@
       }
     };
     xhr.onload = () => {
-      const result = stream.takeResult();
-      if (xhr.status === 401) {
-        setUploadStatus('lock', 'Generated upload', 'Session expired \u2014 sign in again', 100);
-        requireLogin();
-        return;
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && result) {
-        const filed = (result.filed || []).length;
-        const parts = [
-          'Filed ' + filed + ' generated image' + (filed === 1 ? '' : 's') + ' as child' + (filed === 1 ? '' : 'ren'),
-        ];
-        if (result.ignored && result.ignored.length) parts.push(result.ignored.length + ' ignored (no SD prompt)');
-        if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
-        if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
-        const msg = parts.join(' \u00b7 ');
-        setUploadStatus(filed > 0 ? 'check_circle' : 'info', 'Generated upload', msg, 100);
-        openUploadResultsModal({
-          title: 'Upload results',
-          summary: filed + ' image' + (filed === 1 ? '' : 's') + ' imported to gallery',
-          countLabel: 'Images processed',
-          count: filed + (result.ignored || []).length + (result.unmatched || []).length + (result.errors || []).length,
-          matchedLabel: 'Details matched',
-          matched: filed,
-          rows: [
-            ...(result.filed || []).map((f) => ({ thumb: f.thumbUrl || null, icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
-            ...(result.ignored || []).map((i) => ({ icon: 'block', kind: 'skip', text: i.file, detail: i.reason })),
-            ...(result.unmatched || []).map((u) => ({ icon: 'help', kind: 'skip', text: u.file, detail: 'best ' + u.best })),
-            ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
-          ],
-        });
-        refreshAll();
-      } else {
-        const errMsg = (result && result.error) || ('HTTP ' + xhr.status);
-        setUploadStatus('error', 'Generated upload', 'Upload failed: ' + errMsg, 100);
-        showToast('Upload failed: ' + errMsg, 'error');
+      try {
+        const result = stream.takeResult();
+        if (xhr.status === 401) {
+          uploadQueue.length = 0; // queued uploads would all fail with 401 too
+          setUploadStatus('lock', 'Generated upload', 'Session expired \u2014 sign in again', 100);
+          requireLogin();
+          return;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && result) {
+          const filed = (result.filed || []).length;
+          const parts = [
+            'Filed ' + filed + ' generated image' + (filed === 1 ? '' : 's') + ' as child' + (filed === 1 ? '' : 'ren'),
+          ];
+          if (result.ignored && result.ignored.length) parts.push(result.ignored.length + ' ignored (no SD prompt)');
+          if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
+          if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
+          const msg = parts.join(' \u00b7 ');
+          setUploadStatus(filed > 0 ? 'check_circle' : 'info', 'Generated upload', msg, 100);
+          openUploadResultsModal({
+            title: 'Upload results',
+            summary: filed + ' image' + (filed === 1 ? '' : 's') + ' imported to gallery',
+            countLabel: 'Images processed',
+            count: filed + (result.ignored || []).length + (result.unmatched || []).length + (result.errors || []).length,
+            matchedLabel: 'Details matched',
+            matched: filed,
+            rows: [
+              ...(result.filed || []).map((f) => ({ thumb: f.thumbUrl || null, icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
+              ...(result.ignored || []).map((i) => ({ icon: 'block', kind: 'skip', text: i.file, detail: i.reason })),
+              ...(result.unmatched || []).map((u) => ({ icon: 'help', kind: 'skip', text: u.file, detail: 'best ' + u.best })),
+              ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
+            ],
+          });
+          refreshAll();
+        } else {
+          const errMsg = (result && result.error) || ('HTTP ' + xhr.status);
+          setUploadStatus('error', 'Generated upload', 'Upload failed: ' + errMsg, 100);
+          showToast('Upload failed: ' + errMsg, 'error');
+        }
+      } finally {
+        runNextUpload();
       }
     };
     xhr.onerror = () => {
-      setUploadStatus('error', 'Generated upload', 'Upload failed \u2014 network error', 100);
-      showToast('Upload failed \u2014 network error', 'error');
+      try {
+        setUploadStatus('error', 'Generated upload', 'Upload failed \u2014 network error', 100);
+        showToast('Upload failed \u2014 network error', 'error');
+      } finally {
+        runNextUpload();
+      }
     };
     xhr.send(form);
   }
