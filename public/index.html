@@ -149,20 +149,18 @@
             </button>
           </form>
 
-          <!-- Hidden Directory Inputs -->
+          <!-- Hidden file inputs (fallback only). No webkitdirectory: that
+               attribute makes Chrome show its native "Upload N files to this
+               site?" confirm, which we replace with the in-app dialog. -->
           <input
             id="directory-input"
             type="file"
-            webkitdirectory
-            directory
             multiple
             class="sr-only"
           />
           <input
             id="generated-directory-input"
             type="file"
-            webkitdirectory
-            directory
             multiple
             class="sr-only"
           />

@@ -191,6 +191,14 @@ app.use(express.json());
 
 // The static shell (login/setup page + assets) stays public; everything
 // under /api and /media requires a session cookie.
+// The shell itself must never be served from a stale cache, or UI fixes
+// silently fail to appear after a deploy.
+app.use((req, res, next) => {
+  if (req.path === '/' || req.path === '/index.html' || req.path === '/app.js') {
+    res.set('Cache-Control', 'no-cache');
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 const PUBLIC_API = new Set([

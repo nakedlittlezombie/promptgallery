@@ -1317,7 +1317,9 @@
   function openDirConfirmModal(count, folderName, action) {
     dirConfirmAction = action;
     dirConfirmTitle.textContent = 'Upload ' + count + ' file' + (count === 1 ? '' : 's') + ' to this site?';
-    dirConfirmCount.textContent = 'This will upload all files from \u201C' + folderName + '\u201D.';
+    dirConfirmCount.textContent = folderName
+      ? 'This will upload all files from \u201C' + folderName + '\u201D.'
+      : 'Check the selection, then press Upload to begin.';
     if (typeof dirConfirmModal.showModal === 'function') dirConfirmModal.showModal();
     else dirConfirmModal.setAttribute('open', '');
   }
@@ -1354,7 +1356,7 @@
 
   async function pickDirectoryThenConfirm(runAction) {
     if (!window.showDirectoryPicker) {
-      directoryInput.click(); // fallback: legacy webkitdirectory input
+      directoryInput.click(); // fallback: plain multi-file input (in-app confirm follows)
       return;
     }
     let dirHandle;
@@ -1378,12 +1380,13 @@
     openDirConfirmModal(entries.length, dirHandle.name, () => runAction(entries));
   }
 
-  // Fallback path: legacy webkitdirectory inputs (browsers without the
-  // File System Access API still get the native dialog — unavoidable there).
+  // Fallback path: plain multi-file inputs (no webkitdirectory, so Chrome
+  // never shows its native folder-upload confirm). The selection is still
+  // confirmed by the in-app dialog above.
   directoryInput.addEventListener('change', (e) => {
-    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.name }));
     directoryInput.value = '';
-    if (entries.length) uploadDirectory(entries);
+    if (entries.length) openDirConfirmModal(entries.length, null, () => uploadDirectory(entries));
   });
 
   uploadGeneratedBtn.addEventListener('click', () => {
@@ -1391,9 +1394,9 @@
     else generatedDirectoryInput.click();
   });
   generatedDirectoryInput.addEventListener('change', (e) => {
-    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.name }));
     generatedDirectoryInput.value = '';
-    if (entries.length) uploadGenerated(entries);
+    if (entries.length) openDirConfirmModal(entries.length, null, () => uploadGenerated(entries));
   });
 
   // ---- Upload results modal (design: #upload-results-modal) ----
