@@ -30,6 +30,35 @@
   const brandHomeBtn = $('brand-home-btn');
   const themeToggleBtn = $('theme-toggle-btn');
   const themeToggleIcon = $('theme-toggle-icon');
+  const logoutBtn = $('logout-btn');
+
+  const selectModeBtn = $('select-mode-btn');
+  const selectActionBar = $('select-action-bar');
+  const selectCount = $('select-count');
+  const selectGallerySelect = $('select-gallery-select');
+  const selectMoveBtn = $('select-move-btn');
+  const selectDeleteBtn = $('select-delete-btn');
+  const selectClearBtn = $('select-clear-btn');
+
+  const authOverlay = $('auth-overlay');
+  const authOverlaySubtitle = $('auth-overlay-subtitle');
+  const authSetupForm = $('auth-setup-form');
+  const authSetupToken = $('auth-setup-token');
+  const authSetupUsername = $('auth-setup-username');
+  const authSetupPassword = $('auth-setup-password');
+  const authSetupError = $('auth-setup-error');
+  const authLoginForm = $('auth-login-form');
+  const authLoginUsername = $('auth-login-username');
+  const authLoginPassword = $('auth-login-password');
+  const authLoginError = $('auth-login-error');
+
+  const uploadDestModal = $('upload-destination-modal');
+  const uploadDestSelect = $('upload-dest-select');
+  const uploadDestNewLabel = $('upload-dest-new-label');
+  const uploadDestNewName = $('upload-dest-new-name');
+  const uploadDestCancelBtn = $('upload-dest-cancel-btn');
+  const uploadDestConfirmBtn = $('upload-dest-confirm-btn');
+  const detailSdBtn = $('detail-sd-btn');
 
   const navLibraryBtn = $('nav-library-btn');
   const navLibraryCount = $('nav-library-count');
@@ -99,6 +128,8 @@
   let pinFavs = false;
   let activeItemId = null;
   let activeExtra = null;
+  let selectMode = false;
+  const selectedIds = new Set();
 
   function escapeHtml(str) {
     return String(str)
@@ -122,6 +153,7 @@
   async function loadItems() {
     try {
       const res = await fetch('/api/items');
+      if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       items = await res.json();
     } catch (err) {
@@ -133,6 +165,7 @@
   async function loadGalleries() {
     try {
       const res = await fetch('/api/galleries');
+      if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       galleries = await res.json();
     } catch (err) {
@@ -144,6 +177,7 @@
   async function loadTrash() {
     try {
       const res = await fetch('/api/trash');
+      if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       trashItems = await res.json();
     } catch (err) {
@@ -227,6 +261,10 @@
     card.setAttribute('aria-label', 'Open ' + item.imageName);
     card.className = 'group h-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden flex flex-col cursor-pointer transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
 
+    if (selectMode && selectedIds.has(item.id)) {
+      card.classList.add('ring-2', 'ring-inset', 'ring-light-primary', 'dark:ring-dark-primary');
+    }
+
     const extras = item.extras || [];
     const strip = extras.length > 0
       ? extras.slice(0, 5).map((extra) =>
@@ -241,9 +279,12 @@
       '<div class="p-gutter-sm flex flex-col gap-gutter-sm">' +
         '<div class="relative w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
           '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" draggable="false" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
-          '<button type="button" class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-7 h-7 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-lowest/85 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" aria-label="' + (fav ? 'Remove from favorites' : 'Add to favorites') + '" aria-pressed="' + fav + '">' +
+          '<button type="button" class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-6 h-6 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface drop-shadow transition-colors duration-state-change ease-state-change" aria-label="' + (fav ? 'Remove from favorites' : 'Add to favorites') + '" aria-pressed="' + fav + '">' +
             '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">star</span>' +
           '</button>' +
+          '<span class="select-badge absolute top-1 left-1 z-10 flex items-center justify-center w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow" hidden aria-hidden="true">' +
+            '<span class="material-symbols-outlined text-[14px]">check</span>' +
+          '</span>' +
         '</div>' +
         '<div class="flex items-center gap-gutter-xs overflow-hidden min-h-[32px]">' + strip + '</div>' +
       '</div>';
@@ -252,6 +293,7 @@
       e.stopPropagation();
       toggleFavorite(item.id);
     });
+    card.querySelector('.select-badge').hidden = !(selectMode && selectedIds.has(item.id));
 
     card.draggable = true;
     card.addEventListener('dragstart', (e) => {
@@ -261,12 +303,16 @@
     });
     card.addEventListener('dragend', () => card.classList.remove('opacity-50'));
 
-    card.addEventListener('click', () => openDetail(item.id));
+    card.addEventListener('click', () => {
+      if (selectMode) toggleSelect(item.id);
+      else openDetail(item.id);
+    });
     card.addEventListener('keydown', (e) => {
       if (e.target !== card) return; // let inner controls handle their own keys
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openDetail(item.id);
+        if (selectMode) toggleSelect(item.id);
+        else openDetail(item.id);
       }
     });
     return card;
@@ -305,6 +351,86 @@
 
   detailFavBtn.addEventListener('click', () => {
     if (activeItemId) toggleFavorite(activeItemId);
+  });
+
+  // ---- Multi-select ----
+  const SELECT_BTN_ACTIVE = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary';
+
+  function toggleSelect(id) {
+    if (selectedIds.has(id)) selectedIds.delete(id);
+    else selectedIds.add(id);
+    renderGallery();
+    updateSelectBar();
+  }
+
+  function setSelectMode(on) {
+    selectMode = on;
+    if (!on) selectedIds.clear();
+    selectModeBtn.setAttribute('aria-pressed', String(on));
+    for (const cls of SELECT_BTN_ACTIVE.split(' ')) {
+      selectModeBtn.classList.toggle(cls, on);
+    }
+    selectModeBtn.title = on ? 'Done selecting' : 'Select multiple images';
+    updateSelectBar();
+    renderGallery();
+  }
+
+  function fillSelectGalleryOptions() {
+    selectGallerySelect.innerHTML =
+      '<option value="">Main library</option>' +
+      galleries.map((g) => '<option value="' + escapeHtml(g.id) + '">' + escapeHtml(g.name) + '</option>').join('');
+  }
+
+  function updateSelectBar() {
+    selectActionBar.hidden = !selectMode;
+    selectCount.textContent = selectedIds.size + ' selected';
+    fillSelectGalleryOptions();
+  }
+
+  selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode));
+
+  selectClearBtn.addEventListener('click', () => {
+    selectedIds.clear();
+    updateSelectBar();
+    renderGallery();
+  });
+
+  selectMoveBtn.addEventListener('click', async () => {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    const galleryId = selectGallerySelect.value || null;
+    for (const id of ids) {
+      try {
+        const res = await fetch('/api/items/' + encodeURIComponent(id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ galleryId }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+      } catch (err) {
+        console.error('Failed to move item:', err);
+      }
+    }
+    selectedIds.clear();
+    updateSelectBar();
+    await refreshAll();
+  });
+
+  selectDeleteBtn.addEventListener('click', async () => {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    if (!window.confirm('Move ' + ids.length + ' image' + (ids.length === 1 ? '' : 's') + ' to the Trash?')) return;
+    for (const id of ids) {
+      try {
+        const res = await fetch('/api/items/' + encodeURIComponent(id), { method: 'DELETE' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+      } catch (err) {
+        console.error('Failed to delete item:', err);
+      }
+    }
+    selectedIds.clear();
+    updateSelectBar();
+    await refreshAll();
   });
 
   // ---- Galleries (sidebar) ----
@@ -457,6 +583,7 @@
   }
 
   function setView(type, id) {
+    if (selectMode) setSelectMode(false);
     view = { type: type, id: id || null };
     detailView.hidden = true;
     activeItemId = null;
@@ -580,6 +707,7 @@
     let item;
     try {
       const res = await fetch('/api/items/' + encodeURIComponent(id));
+      if (res.status === 401) { requireLogin(); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       item = await res.json();
     } catch (err) {
@@ -601,6 +729,7 @@
     detailPromptText.textContent = item.prompt || '(No description file found for this image.)';
     copyPromptLabel.textContent = 'Copy';
     copyPromptIcon.textContent = 'content_copy';
+    detailSdBtn.hidden = !item.sdMeta;
     syncDetailFav();
 
     renderExtraThumbnails(item);
@@ -648,9 +777,12 @@
   function renderExtraThumbnails(item) {
     extraThumbnailsGrid.innerHTML = '';
     for (const extra of item.extras || []) {
+      const wrap = document.createElement('div');
+      wrap.className = 'relative';
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'group relative aspect-square rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container overflow-hidden hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
+      btn.className = 'group relative aspect-square w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container overflow-hidden hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
       btn.setAttribute('aria-label', 'Inspect generation details for ' + extra.name);
       btn.innerHTML =
         '<img src="' + escapeHtml(extra.thumbUrl || extra.imageUrl) + '" alt="' + escapeHtml(extra.name) + '" loading="lazy" class="w-full h-full object-cover" />' +
@@ -658,7 +790,36 @@
           ? '<span class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-dark-surface-container-lowest/80 text-dark-on-surface font-mono text-mono-sm">SD</span>'
           : '');
       btn.addEventListener('click', () => openMetadataModal(extra));
-      extraThumbnailsGrid.appendChild(btn);
+
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'absolute top-1 right-1 z-10 inline-flex items-center justify-center w-5 h-5 rounded-full bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-lowest/90 text-light-on-surface-variant dark:text-dark-on-surface-variant shadow hover:text-light-error dark:hover:text-dark-error';
+      rm.setAttribute('aria-label', 'Remove ' + extra.name);
+      rm.innerHTML = '<span class="material-symbols-outlined text-[13px]" aria-hidden="true">close</span>';
+      rm.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeExtra(item, extra);
+      });
+
+      wrap.append(btn, rm);
+      extraThumbnailsGrid.appendChild(wrap);
+    }
+  }
+
+  async function removeExtra(item, extra) {
+    if (!window.confirm('Remove "' + extra.name + '" from this item? The image file is deleted.')) return;
+    try {
+      const res = await fetch(
+        '/api/items/' + encodeURIComponent(item.id) + '/extras/' + encodeURIComponent(extra.id),
+        { method: 'DELETE' }
+      );
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      item.extras = (item.extras || []).filter((x) => x.id !== extra.id);
+      item.imageCount = 1 + item.extras.length;
+      renderExtraThumbnails(item);
+      renderGallery();
+    } catch (err) {
+      console.error('Failed to remove extra image:', err);
     }
   }
 
@@ -718,6 +879,13 @@
     copyText(detailPromptText.textContent, copyPromptLabel, copyPromptIcon, 'Copy', 'Copied');
   });
 
+  detailSdBtn.addEventListener('click', () => {
+    const item = items.find((x) => x.id === activeItemId);
+    if (item && item.sdMeta) {
+      openMetadataModal({ name: item.imageName, imageUrl: item.imageUrl, sdMeta: item.sdMeta });
+    }
+  });
+
   modalCopyPositiveBtn.addEventListener('click', () => {
     copyText(modalPositivePrompt.textContent, modalCopyPositiveLabel, null, 'Copy', 'Copied');
   });
@@ -750,7 +918,74 @@
   });
 
   // ---- Directory upload (image + same-stem .txt pairing happens server-side) ----
-  uploadDirBtn.addEventListener('click', () => directoryInput.click());
+  // The destination dialog picks an existing gallery, a new gallery, or the
+  // main library; the choice is remembered in localStorage.
+  const UPLOAD_DEST_KEY = 'promptgallery-upload-dest';
+
+  function readUploadDest() {
+    try {
+      const d = JSON.parse(localStorage.getItem(UPLOAD_DEST_KEY) || 'null');
+      if (d && typeof d === 'object') return d;
+    } catch (e) {}
+    return { mode: 'main' };
+  }
+
+  function writeUploadDest(d) {
+    try { localStorage.setItem(UPLOAD_DEST_KEY, JSON.stringify(d)); } catch (e) {}
+  }
+
+  function fillUploadDestOptions() {
+    const dest = readUploadDest();
+    let html = '<option value="">Main library</option>';
+    for (const g of galleries) {
+      html += '<option value="' + escapeHtml(g.id) + '">' + escapeHtml(g.name) + '</option>';
+    }
+    html += '<option value="__new__">+ New gallery\u2026</option>';
+    uploadDestSelect.innerHTML = html;
+
+    let selected = '';
+    if (dest.mode === 'new') selected = '__new__';
+    else if (dest.mode === 'gallery' && dest.galleryId && galleries.some((g) => g.id === dest.galleryId)) selected = dest.galleryId;
+    uploadDestSelect.value = selected;
+    uploadDestNewLabel.hidden = selected !== '__new__';
+    if (selected === '__new__') uploadDestNewName.value = dest.galleryName || '';
+  }
+
+  function closeUploadDestModal() {
+    if (typeof uploadDestModal.close === 'function') uploadDestModal.close();
+    else uploadDestModal.removeAttribute('open');
+  }
+
+  uploadDirBtn.addEventListener('click', () => {
+    fillUploadDestOptions();
+    if (typeof uploadDestModal.showModal === 'function') uploadDestModal.showModal();
+    else uploadDestModal.setAttribute('open', '');
+  });
+
+  uploadDestSelect.addEventListener('change', () => {
+    uploadDestNewLabel.hidden = uploadDestSelect.value !== '__new__';
+    if (!uploadDestNewLabel.hidden) uploadDestNewName.focus();
+  });
+
+  uploadDestCancelBtn.addEventListener('click', closeUploadDestModal);
+  uploadDestModal.addEventListener('click', (e) => {
+    if (e.target === uploadDestModal) closeUploadDestModal();
+  });
+
+  uploadDestConfirmBtn.addEventListener('click', () => {
+    const value = uploadDestSelect.value;
+    if (value === '__new__') {
+      const name = uploadDestNewName.value.trim();
+      if (!name) { uploadDestNewName.focus(); return; }
+      writeUploadDest({ mode: 'new', galleryName: name.slice(0, 80) });
+    } else if (value) {
+      writeUploadDest({ mode: 'gallery', galleryId: value });
+    } else {
+      writeUploadDest({ mode: 'main' });
+    }
+    closeUploadDestModal();
+    directoryInput.click();
+  });
 
   directoryInput.addEventListener('change', (e) => {
     const files = Array.from(e.target.files || []);
@@ -767,6 +1002,9 @@
       // Third arg preserves the browser-sent relative path for .txt pairing.
       form.append('files', f, f.webkitRelativePath || f.name);
     }
+    const dest = readUploadDest();
+    if (dest.mode === 'new' && dest.galleryName) form.append('galleryName', dest.galleryName);
+    else if (dest.mode === 'gallery' && dest.galleryId) form.append('galleryId', dest.galleryId);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/upload');
@@ -778,13 +1016,23 @@
     xhr.onload = () => {
       let result = null;
       try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
+      if (xhr.status === 401) {
+        setUploadStatus('lock', 'Session expired \u2014 sign in again', 100, true);
+        requireLogin();
+        return;
+      }
       if (xhr.status >= 200 && xhr.status < 300 && result) {
         const parts = [
           'Imported ' + result.imported + ' image' + (result.imported === 1 ? '' : 's'),
           result.withDescription + ' with descriptions',
         ];
+        if (result.duplicates && result.duplicates.length) {
+          parts.push(result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped');
+        }
         if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
-        setUploadStatus('check_circle', parts.join(' \u00b7 '), 100, true);
+        let msg = parts.join(' \u00b7 ');
+        if (result.galleryName) msg += ' \u2192 ' + result.galleryName;
+        setUploadStatus(result.imported > 0 ? 'check_circle' : 'info', msg, 100, true);
         refreshAll();
       } else {
         const msg = (result && result.error) || ('HTTP ' + xhr.status);
@@ -877,5 +1125,86 @@
   sortSelect.value = sortKey;
   updateSortDirBtn();
   updatePinFavsBtn();
-  refreshAll();
+
+  // ---- Auth ----
+  function showAuthForm(mode) {
+    authOverlay.hidden = false;
+    authSetupForm.hidden = mode !== 'setup';
+    authLoginForm.hidden = mode !== 'login';
+    authOverlaySubtitle.textContent = mode === 'setup' ? 'Create your account' : 'Sign in to continue';
+    (mode === 'setup' ? authSetupUsername : authLoginUsername).focus();
+  }
+
+  function requireLogin() {
+    showAuthForm('login');
+  }
+
+  function hideAuthOverlay() {
+    authOverlay.hidden = true;
+    logoutBtn.hidden = false;
+  }
+
+  async function submitAuth(endpoint, body, errorEl) {
+    errorEl.hidden = true;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        hideAuthOverlay();
+        refreshAll();
+        return;
+      }
+      errorEl.textContent = data.error || ('HTTP ' + res.status);
+      errorEl.hidden = false;
+    } catch (err) {
+      errorEl.textContent = 'Network error \u2014 is the server running?';
+      errorEl.hidden = false;
+    }
+  }
+
+  authSetupForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitAuth('/api/auth/setup', {
+      token: authSetupToken.value.trim(),
+      username: authSetupUsername.value.trim(),
+      password: authSetupPassword.value,
+    }, authSetupError);
+  });
+
+  authLoginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitAuth('/api/auth/login', {
+      username: authLoginUsername.value.trim(),
+      password: authLoginPassword.value,
+    }, authLoginError);
+  });
+
+  logoutBtn.addEventListener('click', async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+    location.reload();
+  });
+
+  async function bootAuth() {
+    let status = null;
+    try {
+      const res = await fetch('/api/auth/status');
+      if (res.ok) status = await res.json();
+    } catch (err) {
+      console.error('Failed to check auth status:', err);
+    }
+    if (status && status.authenticated) {
+      hideAuthOverlay();
+      refreshAll();
+    } else if (status && status.hasUsers) {
+      showAuthForm('login');
+    } else {
+      showAuthForm('setup');
+    }
+  }
+
+  bootAuth();
 })();

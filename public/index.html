@@ -13,6 +13,64 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
 </head>
 <body class="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body transition-colors duration-state-change ease-state-change">
+  <!-- Auth overlay: first-run account setup or sign-in (shown until authenticated) -->
+  <div id="auth-overlay" hidden class="fixed inset-0 z-[100] overflow-y-auto bg-light-surface dark:bg-dark-surface">
+    <div class="min-h-full flex items-center justify-center px-gutter-md py-section">
+      <div class="w-full max-w-sm flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_library</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">PromptGallery</span>
+            <span id="auth-overlay-subtitle" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sign in to continue</span>
+          </div>
+        </div>
+
+        <!-- First-run setup -->
+        <form id="auth-setup-form" hidden class="flex flex-col gap-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg">
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            First run — create the account using the setup token printed in the server logs.
+          </p>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Setup token</span>
+            <input id="auth-setup-token" type="text" autocomplete="off" spellcheck="false" required class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary" />
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Username</span>
+            <input id="auth-setup-username" type="text" autocomplete="username" required class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary" />
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Password (8+ characters)</span>
+            <input id="auth-setup-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary" />
+          </label>
+          <p id="auth-setup-error" hidden class="font-body text-body-sm text-light-error dark:text-dark-error"></p>
+          <button type="submit" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+            <span>Create account</span>
+          </button>
+        </form>
+
+        <!-- Sign in -->
+        <form id="auth-login-form" hidden class="flex flex-col gap-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Username</span>
+            <input id="auth-login-username" type="text" autocomplete="username" required class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary" />
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Password</span>
+            <input id="auth-login-password" type="password" autocomplete="current-password" required class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary" />
+          </label>
+          <p id="auth-login-error" hidden class="font-body text-body-sm text-light-error dark:text-dark-error"></p>
+          <button type="submit" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+            <span>Sign in</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <div class="min-h-screen flex flex-col">
 
     <!-- Persistent Top Bar -->
@@ -78,6 +136,21 @@
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
             <span data-design-text-token="label-lg">Upload<span class="hidden sm:inline"> directory</span></span>
+          </button>
+
+          <!-- COMPONENT: button-icon (Logout) -->
+          <button
+            id="logout-btn"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            type="button"
+            hidden
+            aria-label="Sign out"
+            title="Sign out"
+            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
           </button>
 
           <!-- COMPONENT: button-icon (Theme Toggle) -->
@@ -194,6 +267,15 @@
               <span id="sort-dir-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
             </button>
             <button
+              id="select-mode-btn"
+              type="button"
+              aria-pressed="false"
+              title="Select multiple images"
+              class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            >
+              <span id="select-mode-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
+            </button>
+            <button
               id="pin-favs-btn"
               type="button"
               class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
@@ -233,37 +315,6 @@
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
           </button>
         </form>
-
-        <!-- Status / Upload progress banner (hidden by default) -->
-        <div
-          id="upload-status-banner"
-          hidden
-          class="mb-gutter-lg px-gutter-md py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-gutter-sm"
-        >
-          <div class="flex items-center justify-between gap-gutter-md">
-            <div class="flex items-center gap-gutter-sm">
-              <span id="upload-status-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">sync</span>
-              <span id="upload-status-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md"></span>
-            </div>
-            <div class="flex items-center gap-gutter-md">
-              <span id="upload-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
-              <button id="dismiss-status-btn" type="button" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
-                <span data-design-text-token="label-sm">Dismiss</span>
-              </button>
-            </div>
-          </div>
-          <div
-            id="upload-progress-track"
-            role="progressbar"
-            aria-label="Upload progress"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-            class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
-          >
-            <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
-          </div>
-        </div>
 
         <!-- Thumbnail Grid -->
         <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
@@ -395,14 +446,26 @@
                     Prompt
                   </span>
                 </div>
-                <button
-                  id="copy-prompt-btn"
-                  type="button"
-                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-                >
-                  <span id="copy-prompt-icon" class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
-                  <span id="copy-prompt-label" data-design-text-token="label-sm">Copy</span>
-                </button>
+                <div class="flex items-center gap-gutter-xs shrink-0">
+                  <button
+                    id="detail-sd-btn"
+                    type="button"
+                    hidden
+                    title="View embedded Stable Diffusion metadata"
+                    class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                  >
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
+                    <span>SD data</span>
+                  </button>
+                  <button
+                    id="copy-prompt-btn"
+                    type="button"
+                    class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                  >
+                    <span id="copy-prompt-icon" class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                    <span id="copy-prompt-label" data-design-text-token="label-sm">Copy</span>
+                  </button>
+                </div>
               </div>
               <pre class="p-gutter-md m-0 overflow-x-auto whitespace-pre-wrap break-words font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest"><code id="detail-prompt-text" data-design-text-token="mono-md"></code></pre>
             </div>
@@ -567,6 +630,129 @@
       </footer>
     </dialog>
   </div>
+
+  <!-- Floating upload notification (top-right, persists while browsing) -->
+  <div
+    id="upload-status-banner"
+    hidden
+    class="fixed top-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-sm rounded border border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
+  >
+    <div class="flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <span id="upload-status-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">sync</span>
+        <span id="upload-status-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="body-md"></span>
+      </div>
+      <div class="flex items-center gap-gutter-md shrink-0">
+        <span id="upload-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
+        <button id="dismiss-status-btn" type="button" aria-label="Dismiss notification" class="inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+    <div
+      id="upload-progress-track"
+      role="progressbar"
+      aria-label="Upload progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+      class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
+    >
+      <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+    </div>
+  </div>
+
+  <!-- Multi-select action bar -->
+  <div
+    id="select-action-bar"
+    hidden
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl"
+  >
+    <span id="select-count" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">0 selected</span>
+    <label class="flex items-center gap-gutter-xs">
+      <span class="sr-only">Move selection to gallery</span>
+      <select
+        id="select-gallery-select"
+        class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+      ></select>
+    </label>
+    <button
+      id="select-move-btn"
+      type="button"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change hover:opacity-90 disabled:opacity-50"
+    >
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">drive_file_move</span>
+      <span>Move</span>
+    </button>
+    <button
+      id="select-delete-btn"
+      type="button"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-error dark:text-dark-error font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container disabled:opacity-50"
+    >
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
+      <span>Trash</span>
+    </button>
+    <button
+      id="select-clear-btn"
+      type="button"
+      aria-label="Clear selection"
+      title="Clear selection"
+      class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+    >
+      <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+    </button>
+  </div>
+
+  <!-- Upload destination dialog -->
+  <dialog
+    id="upload-destination-modal"
+    aria-labelledby="upload-dest-title"
+    class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-md w-[95vw] shadow-2xl"
+  >
+    <header class="flex flex-col gap-gutter-xs px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <h2 id="upload-dest-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+        Upload destination
+      </h2>
+      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+        Choose which gallery the imported images go to. Your choice is remembered.
+      </p>
+    </header>
+    <div class="p-gutter-lg flex flex-col gap-gutter-md">
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Gallery</span>
+        <select
+          id="upload-dest-select"
+          class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+        ></select>
+      </label>
+      <label id="upload-dest-new-label" hidden class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">New gallery name</span>
+        <input
+          id="upload-dest-new-name"
+          type="text"
+          maxlength="80"
+          placeholder="My gallery"
+          class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+        />
+      </label>
+    </div>
+    <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <button
+        id="upload-dest-cancel-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+      >
+        <span data-design-text-token="label-lg">Cancel</span>
+      </button>
+      <button
+        id="upload-dest-confirm-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
+      >
+        <span data-design-text-token="label-lg">Upload</span>
+      </button>
+    </footer>
+  </dialog>
 
   <script src="/app.js"></script>
 </body>
