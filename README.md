@@ -41,13 +41,13 @@ CFG scale, seed, size) from extra renders.
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/nakedlittlezombie/sdpromptlibrary.git
-cd sdpromptlibrary
+git clone https://github.com/nakedlittlezombie/promptgallery.git
+cd promptgallery
 cp .env.example .env        # adjust HOST_PORT / HOST_DATA_DIR if needed
 docker compose up -d
 ```
 
-`docker-compose.yml` runs the published image `nakedzombie/sdpromptlibrary`
+`docker-compose.yml` runs the published image `nakedzombie/promptgallery`
 from Docker Hub — no build step. Update with `docker compose pull &&
 docker compose up -d`.
 
@@ -61,7 +61,7 @@ chown -R 1000:1000 ./data
 
 ### Build locally (development)
 
-`docker-compose-dev.yml` builds `nakedzombie/sdpromptlibrary` from the working
+`docker-compose-dev.yml` builds `nakedzombie/promptgallery` from the working
 tree instead of pulling it — handy for testing changes before publishing:
 
 ```bash
@@ -91,9 +91,9 @@ Container-side environment variables (set in `docker-compose.yml`):
 Plain Docker without Compose:
 
 ```bash
-docker build -t nakedzombie/sdpromptlibrary .
+docker build -t nakedzombie/promptgallery .
 docker run -d --name promptgallery -p 3000:3000 -v "$PWD/data:/app/data" \
-  nakedzombie/sdpromptlibrary
+  nakedzombie/promptgallery
 ```
 
 ## Local development

@@ -1,7 +1,8 @@
 services:
   promptgallery:
     build: .
-    image: nakedzombie/promptlibrary
+    image: nakedzombie/promptgallery
+    container_name: promptgallery
     ports:
       # Configured via .env (see .env.example); defaults shown here.
       - "${HOST_PORT:-3000}:3000"
