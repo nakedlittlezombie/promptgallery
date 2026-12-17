@@ -20,6 +20,8 @@
   const mobileSearchForm = $('gallery-search-form-mobile');
   const directoryInput = $('directory-input');
   const uploadDirBtn = $('upload-dir-btn');
+  const uploadGeneratedBtn = $('upload-generated-btn');
+  const generatedDirectoryInput = $('generated-directory-input');
   const uploadStatusBanner = $('upload-status-banner');
   const uploadStatusIcon = $('upload-status-icon');
   const uploadStatusText = $('upload-status-text');
@@ -993,6 +995,13 @@
     if (files.length) uploadDirectory(files);
   });
 
+  uploadGeneratedBtn.addEventListener('click', () => generatedDirectoryInput.click());
+  generatedDirectoryInput.addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    generatedDirectoryInput.value = '';
+    if (files.length) uploadGenerated(files);
+  });
+
   function uploadDirectory(files) {
     setUploadStatus('sync', 'Uploading ' + files.length + ' files\u2026', 0, false);
     showGallery();
@@ -1043,7 +1052,57 @@
     xhr.send(form);
   }
 
-  // ---- Extra images upload (button + dropzone) ----
+  /**
+   * "Upload Generated": POST every selected file to /api/upload-generated.
+   * The server files each image as a child (extra) of the library item
+   * whose prompt best matches the image's embedded SD prompt (>= 90%);
+   * images without an SD prompt — or without a match — are ignored.
+   */
+  function uploadGenerated(files) {
+    setUploadStatus('auto_awesome', 'Uploading ' + files.length + ' generated images\u2026', 0, false);
+    showGallery();
+
+    const form = new FormData();
+    for (const f of files) {
+      // Third arg preserves the browser-sent relative path.
+      form.append('files', f, f.webkitRelativePath || f.name);
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload-generated');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        setUploadStatus('auto_awesome', 'Uploading generated images\u2026', Math.round((e.loaded / e.total) * 100), false);
+      }
+    };
+    xhr.onload = () => {
+      let result = null;
+      try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
+      if (xhr.status === 401) {
+        setUploadStatus('lock', 'Session expired \u2014 sign in again', 100, true);
+        requireLogin();
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && result) {
+        const filed = (result.filed || []).length;
+        const parts = [
+          'Filed ' + filed + ' generated image' + (filed === 1 ? '' : 's') + ' as child' + (filed === 1 ? '' : 'ren'),
+        ];
+        if (result.ignored && result.ignored.length) parts.push(result.ignored.length + ' ignored (no SD prompt)');
+        if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
+        if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
+        setUploadStatus(filed > 0 ? 'check_circle' : 'info', parts.join(' \u00b7 '), 100, true);
+        refreshAll();
+      } else {
+        const msg = (result && result.error) || ('HTTP ' + xhr.status);
+        setUploadStatus('error', 'Upload failed: ' + msg, 100, true);
+      }
+    };
+    xhr.onerror = () => setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+    xhr.send(form);
+  }
+
+// ---- Extra images upload (button + dropzone) ----
   addExtraImagesBtn.addEventListener('click', () => extraImagesInput.click());
   extraDropzone.addEventListener('click', () => extraImagesInput.click());
 

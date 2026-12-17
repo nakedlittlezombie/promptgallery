@@ -115,9 +115,17 @@
             </button>
           </form>
 
-          <!-- Hidden Directory Input -->
+          <!-- Hidden Directory Inputs -->
           <input
             id="directory-input"
+            type="file"
+            webkitdirectory
+            directory
+            multiple
+            class="sr-only"
+          />
+          <input
+            id="generated-directory-input"
             type="file"
             webkitdirectory
             directory
@@ -136,6 +144,18 @@
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span>
             <span data-design-text-token="label-lg">Upload<span class="hidden sm:inline"> directory</span></span>
+          </button>
+
+          <!-- COMPONENT: button-secondary (Upload Generated) -->
+          <button
+            id="upload-generated-btn"
+            type="button"
+            title="Upload Generated"
+            aria-label="Upload Generated"
+            class="inline-flex items-center justify-center gap-gutter-sm px-gutter-sm lg:px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+            <span class="hidden lg:inline" data-design-text-token="label-lg">Upload Generated</span>
           </button>
 
           <!-- COMPONENT: button-icon (Logout) -->

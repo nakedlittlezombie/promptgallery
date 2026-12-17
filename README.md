@@ -19,6 +19,11 @@ first browser visit creates the single account.
   choice is remembered), and re-uploads are deduplicated: the same image with the
   same prompt is skipped, the same image with a different prompt imports as a new
   item. A floating banner tracks progress and the final count while you keep browsing.
+- **Upload Generated** — bulk-file generated variants from a folder: each image's
+  embedded SD prompt is matched against library item prompts (character-trigram
+  Dice similarity); images at ≥ 90% similarity are filed as **child images
+  (extras)** of their best match. Images without an embedded SD prompt — or
+  without a ≥ 90% match — are ignored and counted in the banner.
 - **Password protection** — first run prints a one-time setup token to the server
   logs; the first browser visit creates the single account (scrypt-hashed
   password). Sessions last 30 days. `/api/health` and the auth endpoints stay
@@ -161,7 +166,12 @@ node scripts/make-test-data.js   # regenerates testdata/
    settings) to an item. Their embedded generation metadata is parsed and shown
    next to each extra; originals are preserved exactly as uploaded, and any extra
    can be removed again.
-7. **Trash** — deleted items land in the trash, where they can be restored or
+7. **Upload Generated** — press the header button and pick a folder of generated
+   renders. Each image's embedded SD prompt is compared against library prompts;
+   images at ≥ 90% similarity are filed automatically as child images of their
+   best-matching item. Images without an embedded prompt (or without a match)
+   are skipped and counted in the banner.
+8. **Trash** — deleted items land in the trash, where they can be restored or
    purged permanently.
 
 ## API
@@ -178,6 +188,7 @@ Everything except the auth and health endpoints requires the `pg_session` cookie
 | `GET` | `/api/items` | All items (gallery order, newest first). |
 | `GET` | `/api/items/:id` | One item with its extras and parsed `sdMeta`. |
 | `POST` | `/api/upload` | Multipart directory upload. The client sends each file's `webkitRelativePath` as the multipart filename (preserved via `multer` `preservePath`). Optional `galleryId`/`galleryName` fields pick the destination. Returns `{ imported, withDescription, duplicates, skipped, errors, galleryId, galleryName }`. |
+| `POST` | `/api/upload-generated` | Multipart upload of generated renders (same directory-upload limits). Each image's embedded SD prompt is matched against item prompts; matches ≥ 90% similarity are saved as extras of the best-matching item. Returns `{ filed, ignored, unmatched, skipped, errors }`. |
 | `PATCH` | `/api/items/:id` | `{ galleryId }` — move an item into a gallery (`null` returns it to the main library). |
 | `POST` | `/api/items/:id/favorite` | `{ favorite }` — set or clear the favorite star. |
 | `DELETE` | `/api/items/:id` | Soft-delete an item into the trash. |

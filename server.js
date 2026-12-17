@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const { Store } = require('./lib/store');
-const { parseSdMetadata } = require('./lib/sdmeta');
+const { parseSdMetadata, promptSimilarity } = require('./lib/sdmeta');
 const { Auth, parseCookies, COOKIE_NAME, SESSION_TTL_MS } = require('./lib/auth');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -25,6 +25,7 @@ const TMP_DIR = path.join(DATA_DIR, 'tmp');
 const PRIMARY_MAX_EDGE = 1280;   // resized image shown in the detail view
 const THUMB_MAX_EDGE = 512;      // gallery card thumbnails
 const EXTRA_THUMB_EDGE = 320;    // extra-image thumbnails
+const GENERATED_MATCH_THRESHOLD = 0.9; // "Upload Generated": minimum prompt similarity to file a child
 const JPEG_QUALITY = 82;
 const THUMB_JPEG_QUALITY = 80;
 
@@ -431,6 +432,107 @@ app.post('/api/upload', dirUpload, async (req, res) => {
   res.json({ ...result, galleryId: targetGalleryId, galleryName: targetGalleryName });
 });
 
+/**
+ * "Upload Generated": bulk-upload generated variant images. Each image's
+ * embedded SD prompt is compared (character-trigram Dice similarity) with
+ * the prompt text of every active library item; a score of at least
+ * GENERATED_MATCH_THRESHOLD files the image as a child (extra) of the
+ * best-matching item. Images without an embedded SD prompt are ignored,
+ * and so are images that match nothing — this route never creates items.
+ */
+app.post('/api/upload-generated', dirUpload, async (req, res) => {
+  const files = req.files || [];
+  const result = { filed: [], ignored: [], unmatched: [], skipped: [], errors: [] };
+
+  // Newest first so equal scores deterministically prefer the newest item.
+  const candidates = store.data.items
+    .filter((i) => !i.deletedAt && (i.prompt || '').trim())
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  for (const f of files) {
+    const name = safeName(f.originalname) || f.filename;
+    const base = path.posix.basename(name);
+    const ext = extOf(base);
+    try {
+      if (!IMAGE_EXTS.has(ext)) {
+        result.skipped.push({ file: name, reason: 'Not an image' });
+        continue;
+      }
+      const buf = await fsp.readFile(f.path);
+      const sdMeta = await parseSdMetadata(buf, base);
+      const prompt = sdMeta && (sdMeta.positive || '').trim();
+      if (!prompt) {
+        result.ignored.push({ file: name, reason: 'No embedded SD prompt' });
+        continue;
+      }
+      let best = null;
+      let bestScore = 0;
+      for (const item of candidates) {
+        const score = promptSimilarity(prompt, item.prompt);
+        if (score > bestScore) {
+          bestScore = score;
+          best = item;
+        }
+      }
+      if (!best || bestScore < GENERATED_MATCH_THRESHOLD) {
+        result.unmatched.push({ file: name, best: Number(bestScore.toFixed(2)) });
+        continue;
+      }
+      await saveExtraToItem(best, buf, base, { ext: ext || '.img', sdMeta });
+      result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)) });
+    } catch (err) {
+      result.errors.push({ file: name, error: err.message || String(err) });
+    } finally {
+      await fsp.unlink(f.path).catch(() => {});
+    }
+  }
+
+  await store.save();
+  res.json(result);
+});
+
+/**
+ * Store one extra image on an item: original bytes untouched (resizing
+ * would strip the PNG/EXIF chunks sdpromptreader parses), a 320px
+ * thumbnail, and parsed SD metadata. `opts.ext` overrides the extension
+ * (e.g. from a multipart mimetype); `opts.sdMeta` supplies already-parsed
+ * metadata to avoid a second parse.
+ */
+async function saveExtraToItem(item, buf, name, opts = {}) {
+  const id = crypto.randomUUID();
+  const ext = opts.ext || '.img';
+
+  const origPath = path.join(EXTRAS_DIR, id + ext);
+  await fsp.writeFile(origPath, buf);
+
+  let thumbUrl = null;
+  try {
+    const thumb = await sharp(buf)
+      .rotate()
+      .resize({ width: EXTRA_THUMB_EDGE, height: EXTRA_THUMB_EDGE, fit: 'inside', withoutEnlargement: true })
+      .toBuffer({ resolveWithObject: true });
+    const tExt = thumb.info.format === 'png' ? '.png' : '.jpg';
+    const tPath = path.join(EXTRA_THUMBS_DIR, id + tExt);
+    if (tExt === '.png') await sharp(thumb.data).png({ compressionLevel: 9 }).toFile(tPath);
+    else await sharp(thumb.data).jpeg({ quality: THUMB_JPEG_QUALITY }).toFile(tPath);
+    thumbUrl = '/media/extra-thumbs/' + id + tExt;
+  } catch (_) { /* thumbnail is optional */ }
+
+  const sdMeta = opts.sdMeta !== undefined ? opts.sdMeta : await parseSdMetadata(buf, name);
+  const extra = {
+    id,
+    name: path.posix.basename(name),
+    ext,
+    bytes: buf.length,
+    thumbUrl,
+    imageUrl: '/media/extras/' + id + ext,
+    sdMeta,
+    createdAt: new Date().toISOString(),
+  };
+  item.extras.unshift(extra);
+  return extra;
+}
+
 /** Remove a single extra image (original + thumbnail) from an item. */
 app.delete('/api/items/:id/extras/:extraId', async (req, res) => {
   const item = store.data.items.find((i) => i.id === req.params.id);
@@ -462,39 +564,9 @@ app.post('/api/items/:id/extras', extraUpload, async (req, res) => {
         continue;
       }
       const buf = f.buffer;
-      const id = crypto.randomUUID();
-      const ext = MIME_EXTS[f.mimetype] || extOf(name) || '.img';
-
-      // Store the original bytes untouched — resizing would strip the
-      // PNG/EXIF chunks sdpromptreader parses.
-      const origPath = path.join(EXTRAS_DIR, id + ext);
-      await fsp.writeFile(origPath, buf);
-
-      let thumbUrl = null;
-      try {
-        const thumb = await sharp(buf)
-          .rotate()
-          .resize({ width: EXTRA_THUMB_EDGE, height: EXTRA_THUMB_EDGE, fit: 'inside', withoutEnlargement: true })
-          .toBuffer({ resolveWithObject: true });
-        const tExt = thumb.info.format === 'png' ? '.png' : '.jpg';
-        const tPath = path.join(EXTRA_THUMBS_DIR, id + tExt);
-        if (tExt === '.png') await sharp(thumb.data).png({ compressionLevel: 9 }).toFile(tPath);
-        else await sharp(thumb.data).jpeg({ quality: THUMB_JPEG_QUALITY }).toFile(tPath);
-        thumbUrl = '/media/extra-thumbs/' + id + tExt;
-      } catch (_) { /* thumbnail is optional */ }
-
-      const sdMeta = await parseSdMetadata(buf, name);
-      const extra = {
-        id,
-        name: path.posix.basename(name),
-        ext,
-        bytes: buf.length,
-        thumbUrl,
-        imageUrl: '/media/extras/' + id + ext,
-        sdMeta,
-        createdAt: new Date().toISOString(),
-      };
-      item.extras.unshift(extra);
+      const extra = await saveExtraToItem(item, buf, name, {
+        ext: MIME_EXTS[f.mimetype] || extOf(name) || '.img',
+      });
       created.push(publicExtra(extra));
     } catch (err) {
       errors.push({ file: name, error: err.message || String(err) });
