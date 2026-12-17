@@ -1,29 +1,46 @@
 # PromptGallery
 
-Self-hosted web gallery for AI-generated images and their prompts. Point it at a
-directory of images with matching same-basename `.txt` prompt files and it builds a
-searchable thumbnail gallery with a detail view, one-click prompt copying, and
-server-side parsing of Stable Diffusion generation metadata (model, sampler,
-steps, CFG scale, seed, size) from extra renders. Everything is
-password-protected: the first run prints a setup token to the logs, and the
-first browser visit creates the single account.
+Self-hosted web gallery for AI-generated images and their prompts. It keeps two
+independent libraries behind a header tab — **Caption**, for images paired with
+same-basename `.txt` prompt files, and **Prompt**, an archive of images carrying
+embedded Stable Diffusion generation metadata — and builds a searchable thumbnail
+gallery with a detail view, one-click prompt copying, drag-and-drop uploads, and
+server-side parsing of SD generation metadata (model, sampler, steps, CFG scale,
+seed, size). Everything is password-protected: the first run prints a setup token
+to the logs, and the first browser visit creates the single account.
 
 ![Gallery](docs/screenshot-gallery.png)
 
 ## Features
 
-- **Directory import** — drop a folder; images pair with same-basename `.txt` files.
+- **Two libraries — Caption & Prompt** — the header tab switches between two fully
+  independent libraries, each with its own items, galleries, favorites, and trash
+  (resized media is shared on disk). **Caption** imports an image only when a
+  readable same-basename `.txt` sits next to it. **Prompt** imports an image only
+  when it carries an embedded SD prompt (A1111 `parameters` chunks or JPEG EXIF
+  `UserComment`); a same-stem `.txt` in the folder overrides the embedded prompt.
+- **Directory import** — pick a folder, or drag image files/folders straight onto
+  the open gallery (the drop uploads into that gallery, or the main library when
+  none is open); images pair with same-basename `.txt` files.
   Pairing is directory-scoped (`sub/city.png` pairs with `sub/city.txt`, never a
   parent's `city.txt`). Unpaired files are reported as `skipped`, never guessed.
   Pick the destination gallery (main library, an existing one, or a new one — the
   choice is remembered), and re-uploads are deduplicated: the same image with the
   same prompt is skipped, the same image with a different prompt imports as a new
-  item. A floating banner tracks progress and the final count while you keep browsing.
+  item. A floating banner (bottom-right) streams live progress — file transfer,
+  then server-side resizing and import — and keeps the final count while you keep
+  browsing.
 - **Upload Generated** — bulk-file generated variants from a folder: each image's
   embedded SD prompt is matched against library item prompts (character-trigram
   Dice similarity); images at ≥ 90% similarity are filed as **child images
   (extras)** of their best match. Images without an embedded SD prompt — or
   without a ≥ 90% match — are ignored and counted in the banner.
+- **ComfyUI generation** — connect a ComfyUI server and upload API-format workflow
+  JSON files from the ComfyUI page, then multi-select images in the gallery (or use
+  the detail view's generate button) and press **Generate**: each image's prompt —
+  plus its embedded negative prompt in the Prompt library — runs through the active
+  workflow, and the returned renders are attached to that image as extras. Jobs run
+  serially through a queue with a results summary.
 - **Password protection** — first run prints a one-time setup token to the server
   logs; the first browser visit creates the single account (scrypt-hashed
   password). Sessions last 30 days. `/api/health` and the auth endpoints stay
@@ -37,7 +54,9 @@ first browser visit creates the single account.
 - **Gallery UI** — live client-side search across prompts and file names, light/dark
   theme toggle persisted per browser, responsive layout (desktop + mobile screens).
 - **Detail view** — full-size image, prompt text, and copy buttons for the positive
-  prompt, negative prompt, or everything at once. Items with embedded generation
+  prompt, negative prompt, or everything at once. Prev/next arrows (or the ← / →
+  keys) step through the items currently visible in the grid, and Back to gallery
+  restores your scroll position. Items with embedded generation
   metadata get an **SD data** button showing the full parsed record; attached
   extras can be removed individually (originals and thumbnails deleted from disk).
 - **Extras + metadata parsing** — attach extra renders to any item. Originals are
@@ -150,33 +169,47 @@ node scripts/make-test-data.js   # regenerates testdata/
 
 1. **First run** — open the app, enter the setup token from the server logs, and
    choose a username and password. Later visits ask you to sign in.
-2. **Import a directory** — choose a destination (main library, an existing
-   gallery, or a new one; the choice is remembered), then pick the folder. Each
-   image becomes an item; a same-basename `.txt` in the *same directory* becomes
-   its prompt. Re-uploading the same image with the same prompt skips it as a
-   duplicate; a different prompt imports it as a new item.
-3. **Browse** — search filters cards live; click a card for the detail view. Star
-   favorites to pin them, and file items into galleries from the sidebar.
-4. **Multi-select** — press the select button beside the sort controls, click the
+2. **Switch libraries** — the **Caption** and **Prompt** tabs open two independent
+   libraries, each with its own galleries, favorites, and trash. Uploads always
+   target the open library.
+3. **Import a directory** — choose a destination (main library, an existing
+   gallery, or a new one; the choice is remembered), then pick the folder — or
+   drag image files/folders straight onto the open gallery. Caption imports an
+   image only with a same-basename `.txt` in the *same directory*, which becomes
+   its prompt; Prompt imports an image only with an embedded SD prompt (a
+   same-stem `.txt` overrides it). Re-uploading the same image with the same
+   prompt skips it as a duplicate; a different prompt imports it as a new item.
+4. **Browse** — search filters cards live; click a card for the detail view, where
+   ← / → (or the header arrows) step through the visible images and Back restores
+   your scroll position. Star favorites to pin them, and file items into galleries
+   from the sidebar.
+5. **Multi-select** — press the select button beside the sort controls, click the
    cards you want, then move them to a gallery or delete them.
-5. **Copy prompts** — buttons copy the positive prompt, negative prompt, or the
+6. **Copy prompts** — buttons copy the positive prompt, negative prompt, or the
    full text to the clipboard. Items with embedded SD metadata also get an
    **SD data** button with the full parsed generation record.
-6. **Attach extras** — upload additional renders (variants, upscales, other
+7. **Attach extras** — upload additional renders (variants, upscales, other
    settings) to an item. Their embedded generation metadata is parsed and shown
    next to each extra; originals are preserved exactly as uploaded, and any extra
    can be removed again.
-7. **Upload Generated** — press the header button and pick a folder of generated
+8. **Upload Generated** — press the header button and pick a folder of generated
    renders. Each image's embedded SD prompt is compared against library prompts;
    images at ≥ 90% similarity are filed automatically as child images of their
    best-matching item. Images without an embedded prompt (or without a match)
    are skipped and counted in the banner.
-8. **Trash** — deleted items land in the trash, where they can be restored or
-   purged permanently.
+9. **Generate with ComfyUI** — open ComfyUI from the sidebar, set the server URL
+   and test the connection, then upload an API-format workflow JSON and activate
+   it. Back in the gallery, multi-select images (or open one) and press
+   **Generate**: each selected image's prompt runs through the workflow and the
+   returned renders are attached to it as extras.
+10. **Trash** — deleted items land in the trash, where they can be restored or
+    purged permanently.
 
 ## API
 
 Everything except the auth and health endpoints requires the `pg_session` cookie.
+Every library route is mirrored under `/api/civiai/…` for the Prompt library (the
+prefix keeps the section's internal name) — same shapes, separate data.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -187,8 +220,8 @@ Everything except the auth and health endpoints requires the `pg_session` cookie
 | `POST` | `/api/auth/logout` | Ends the session. |
 | `GET` | `/api/items` | All items (gallery order, newest first). |
 | `GET` | `/api/items/:id` | One item with its extras and parsed `sdMeta`. |
-| `POST` | `/api/upload` | Multipart directory upload. The client sends each file's `webkitRelativePath` as the multipart filename (preserved via `multer` `preservePath`). Optional `galleryId`/`galleryName` fields pick the destination. Returns `{ imported, withDescription, duplicates, skipped, errors, galleryId, galleryName }`. |
-| `POST` | `/api/upload-generated` | Multipart upload of generated renders (same directory-upload limits). Each image's embedded SD prompt is matched against item prompts; matches ≥ 90% similarity are saved as extras of the best-matching item. Returns `{ filed, ignored, unmatched, skipped, errors }`. |
+| `POST` | `/api/upload` | Multipart directory upload. The client sends each file's `webkitRelativePath` as the multipart filename (preserved via `multer` `preservePath`). Optional `galleryId`/`galleryName` fields pick the destination. Responds as an `application/x-ndjson` stream: `{ type: 'start', total }`, then one `{ type: 'progress', done, total, file, status }` per image, then a final `{ type: 'result', imported, withDescription, duplicates, skipped, errors, galleryId, galleryName }`. |
+| `POST` | `/api/upload-generated` | Multipart upload of generated renders (same directory-upload limits). Each image's embedded SD prompt is matched against item prompts; matches ≥ 90% similarity are saved as extras of the best-matching item. Responds as an ndjson stream (`start`, `progress` per file, final `result` with `{ filed, ignored, unmatched, skipped, errors }`). |
 | `PATCH` | `/api/items/:id` | `{ galleryId }` — move an item into a gallery (`null` returns it to the main library). |
 | `POST` | `/api/items/:id/favorite` | `{ favorite }` — set or clear the favorite star. |
 | `DELETE` | `/api/items/:id` | Soft-delete an item into the trash. |
@@ -201,6 +234,20 @@ Everything except the auth and health endpoints requires the `pg_session` cookie
 | `POST` | `/api/items/:id/extras` | Multipart extra uploads for one item. Returns `{ created, errors }`. |
 | `DELETE` | `/api/items/:id/extras/:extraId` | Remove one extra (original + thumbnail deleted from disk). |
 
+ComfyUI integration (session required):
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/comfyui/status` | `{ url, connected, error, info, workflow }` — server reachability and the active workflow. |
+| `POST` | `/api/comfyui/settings` | `{ url }` — set the ComfyUI server URL. |
+| `POST` | `/api/comfyui/test` | `{ url? }` — probe reachability; saves the URL when given. |
+| `GET` | `/api/comfyui/workflows` | Uploaded workflow files + `activeWorkflowId`. |
+| `POST` | `/api/comfyui/workflows` | Upload a workflow JSON (≤ 4 MB). |
+| `DELETE` | `/api/comfyui/workflows/:id` | Delete an uploaded workflow. |
+| `POST` | `/api/comfyui/workflows/:id/load` | Activate a workflow for generation. |
+| `POST` | `/api/comfyui/generate` | `{ itemIds[], section }` — queue one job per selected image: its prompt (plus the embedded negative for `section: 'civiai'`) runs through the active workflow; returned renders are attached to the item as extras. |
+| `GET` | `/api/comfyui/queue` | Job history with per-job `status` (`queued`/`running`/`done`/`error`). |
+
 Static routes: `/`, `/app.js`, `/app.css` (public); `/media/*` (session-only).
 
 Item shape: `id`, `imageName`, `sourcePath`, `txtName`, `prompt`, `width`,
@@ -210,7 +257,7 @@ Item shape: `id`, `imageName`, `sourcePath`, `txtName`, `prompt`, `width`,
 `imageUrl`, `thumbUrl`, `bytes`, and (on the detail endpoint) parsed `sdMeta`.
 
 Upload limits: 64 MB per file; 5000 files per directory upload; 100 extras per
-item (`server.js:54,62`).
+item (`server.js:58,66`).
 
 ## Storage layout
 
@@ -219,7 +266,9 @@ Everything the app owns lives under `DATA_DIR` (bind-mounted as `/app/data`):
 ```
 data/
 ├── auth.json               # account (scrypt hash) + one-time setup token
-├── library.json            # item + gallery index (written atomically)
+├── library.json            # Caption item + gallery index (written atomically)
+├── civiai-library.json     # Prompt library index (same shape, separate file)
+├── comfyui/                # uploaded ComfyUI workflow JSON
 ├── tmp/                    # upload scratch, cleaned after processing
 └── media/
     ├── items/              # resized primary images (≤1280 px), one per item
