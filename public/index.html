@@ -8,7 +8,7 @@
     // Apply saved theme before first paint (no flash).
     try { if (localStorage.getItem('promptgallery-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/app.css?v=2">
+  <link rel="stylesheet" href="/app.css?v=4">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
 </head>
@@ -85,7 +85,7 @@
             <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PromptGallery</span>
           </button>
 
-          <!-- COMPONENT: segmented-tabs (Caption / CivAI sections) -->
+          <!-- COMPONENT: segmented-tabs (Caption / Prompt sections) -->
           <div role="tablist" aria-label="Section" class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-[3px] shrink-0">
             <button
               id="section-caption-btn"
@@ -105,7 +105,7 @@
               data-section="civiai"
               class="section-tab inline-flex items-center px-gutter-sm py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change ease-state-change text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
             >
-              CivAI
+              Prompt
             </button>
           </div>
         </div>
@@ -297,7 +297,7 @@
       <main class="flex-1 min-w-0 w-full">
 
       <!-- VIEW 1: GALLERY GRID -->
-      <section id="gallery-view" aria-labelledby="gallery-heading">
+      <section id="gallery-view" class="relative" aria-labelledby="gallery-heading">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
           <div class="flex flex-col gap-gutter-xs">
             <h1 id="gallery-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
@@ -390,6 +390,19 @@
           <span class="material-symbols-outlined text-[36px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">image_search</span>
           <p id="gallery-empty-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">No matching prompts</p>
           <p id="gallery-empty-text" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Try clearing the filter or uploading a new directory.</p>
+        </div>
+
+        <!-- Drag-and-drop upload overlay: shown when image files are dragged
+             over this view (card moves drag text/plain and are unaffected). -->
+        <div
+          id="gallery-drop-overlay"
+          hidden
+          class="pointer-events-none absolute inset-0 z-20 m-gutter-md flex flex-col items-center justify-center gap-gutter-sm rounded-lg border-2 border-dashed border-light-primary dark:border-dark-primary bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-low/90 px-gutter-md text-center"
+        >
+          <span class="material-symbols-outlined text-[40px] text-light-primary dark:text-dark-primary" aria-hidden="true">add_photo_alternate</span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Drop images to upload</p>
+          <p id="gallery-drop-target" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
+          <p id="gallery-drop-hint" hidden class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
         </div>
       </section>
 
@@ -541,6 +554,26 @@
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
               <span data-design-text-token="label-lg">Back to gallery</span>
             </button>
+            <div class="flex items-center gap-gutter-xs shrink-0" role="group" aria-label="Browse images">
+              <button
+                id="detail-prev-btn"
+                type="button"
+                aria-label="Previous image"
+                title="Previous image (Left Arrow)"
+                class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+              </button>
+              <button
+                id="detail-next-btn"
+                type="button"
+                aria-label="Next image"
+                title="Next image (Right Arrow)"
+                class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+              </button>
+            </div>
             <div class="flex flex-col min-w-0">
               <h1 id="detail-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="headline-md">
                 —
@@ -606,7 +639,7 @@
 
           <!-- Right: Prompt Codeblock + Copy + Extra Images Upload & Thumbnails -->
           <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
-            <!-- SD Data Card (primary view in CivAI when the image has embedded SD metadata) -->
+            <!-- SD Data Card (primary view in Prompt when the image has embedded SD metadata) -->
             <div id="detail-sd-card" hidden class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
               <div class="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm">
                 <div class="flex items-center gap-gutter-xs min-w-0">
@@ -867,11 +900,11 @@
     </dialog>
   </div>
 
-  <!-- Floating upload notification (top-right, persists until dismissed) -->
+  <!-- Floating upload notification (bottom-right, persists until dismissed) -->
   <div
     id="upload-status-banner"
     hidden
-    class="fixed top-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
+    class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
   >
     <div class="flex items-start justify-between gap-gutter-md">
       <div class="flex items-start gap-gutter-sm min-w-0">
@@ -895,9 +928,10 @@
       aria-valuemin="0"
       aria-valuemax="100"
       aria-valuenow="0"
-      class="w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
+      class="relative w-full h-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"
     >
       <div id="upload-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
+      <div id="upload-progress-fill-server" class="absolute inset-y-0 left-0 w-0 bg-[#003827] dark:bg-[#047857] transition-[width] duration-state-change ease-state-change" aria-hidden="true"></div>
     </div>
   </div>
 
@@ -1101,7 +1135,7 @@
     </footer>
   </dialog>
 
-  <!-- Upload results dialog (Caption / CivAI imports and Upload Generated) -->
+  <!-- Upload results dialog (Caption / Prompt imports and Upload Generated) -->
   <dialog
     id="upload-results-modal"
     data-component-id="modal-standard"
@@ -1152,6 +1186,6 @@
     </footer>
   </dialog>
 
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>

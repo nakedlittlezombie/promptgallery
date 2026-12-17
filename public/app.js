@@ -5,6 +5,9 @@
 
   // ---- DOM refs ----
   const galleryView = $('gallery-view');
+  const galleryDropOverlay = $('gallery-drop-overlay');
+  const galleryDropTarget = $('gallery-drop-target');
+  const galleryDropHint = $('gallery-drop-hint');
   const trashView = $('trash-view');
   const detailView = $('detail-view');
   const galleryGrid = $('gallery-grid');
@@ -29,6 +32,7 @@
   const uploadProgressPercent = $('upload-progress-percent');
   const uploadProgressTrack = $('upload-progress-track');
   const uploadProgressFill = $('upload-progress-fill');
+  const uploadProgressFillServer = $('upload-progress-fill-server');
   const dismissStatusBtn = $('dismiss-status-btn');
   const dirConfirmModal = $('dir-confirm-modal');
   const dirConfirmTitle = $('dir-confirm-title');
@@ -94,6 +98,8 @@
   const emptyTrashBtn = $('empty-trash-btn');
 
   const backToGalleryBtn = $('back-to-gallery-btn');
+  const detailPrevBtn = $('detail-prev-btn');
+  const detailNextBtn = $('detail-next-btn');
   const detailTitle = $('detail-title');
   const detailSubtitle = $('detail-subtitle');
   const detailImage = $('detail-image');
@@ -180,7 +186,7 @@
   let selectMode = false;
   const selectedIds = new Set();
 
-  // ---- Section (Caption / CivAI): each section talks to its own library ----
+  // ---- Section (Caption / Prompt): each section talks to its own library ----
   let section = 'caption'; // caption | civai
 
   /** Prefix a library API path with the active section's namespace. */
@@ -279,7 +285,7 @@
     }
   }
 
-  function renderGallery() {
+  function visibleItems() {
     const query = currentQuery();
     const base = view.type === 'gallery'
       ? items.filter((item) => item.galleryId === view.id)
@@ -295,6 +301,11 @@
     const dir = sortDir === 'asc' ? 1 : -1;
     const sorted = filtered.slice().sort((a, b) => (sortValue(a) - sortValue(b)) * dir);
     if (pinFavs) sorted.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+    return sorted;
+  }
+
+  function renderGallery() {
+    const sorted = visibleItems();
 
     galleryCountBadge.textContent = sorted.length + (sorted.length === 1 ? ' item' : ' items');
     hideMiniPreview(); // cards are about to be rebuilt; any pending preview is stale
@@ -309,10 +320,10 @@
         galleryEmptyTitle.textContent = 'This gallery is empty';
         galleryEmptyText.textContent = 'Drag images from the main library onto this gallery in the sidebar.';
       } else if (section === 'civiai') {
-        galleryEmptyTitle.textContent = 'CivAI archive is empty';
+        galleryEmptyTitle.textContent = 'Prompt archive is empty';
         galleryEmptyText.textContent = 'Upload a directory of generated images with embedded SD prompts to get started.';
       } else {
-        galleryEmptyTitle.textContent = 'Prompt archive is empty';
+        galleryEmptyTitle.textContent = 'Caption archive is empty';
         galleryEmptyText.textContent = 'Upload a directory of images with matching .txt descriptions to get started.';
       }
       return;
@@ -753,10 +764,10 @@
       galleryHeading.textContent = g ? g.name : 'Gallery';
       gallerySubtitle.textContent = 'Images in this gallery are hidden from the main library. Drag a card onto "Main library" to move it back.';
     } else if (section === 'civiai') {
-      galleryHeading.textContent = 'CivAI archive';
+      galleryHeading.textContent = 'Prompt archive';
       gallerySubtitle.textContent = 'Select a directory of generated images with embedded SD prompts to import them, or click any card to inspect prompts and extra images.';
     } else {
-      galleryHeading.textContent = 'Prompt archive';
+      galleryHeading.textContent = 'Caption archive';
       gallerySubtitle.textContent = 'Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.';
     }
   }
@@ -795,7 +806,7 @@
   makeDropTarget(navLibraryBtn, (id) => moveItemToGallery(id, null));
   makeDropTarget(navTrashBtn, (id) => softDeleteItem(id, { confirm: false }));
 
-  // ---- Section switcher (Caption / CivAI) ----
+  // ---- Section switcher (Caption / Prompt) ----
   const sectionCaptionBtn = $('section-caption-btn');
   const sectionCiviaiBtn = $('section-civiai-btn');
   const TAB_ACTIVE = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary';
@@ -925,6 +936,22 @@
   });
 
   // ---- Detail view ----
+  let galleryScrollTop = 0;
+
+  function updateDetailNav() {
+    const list = visibleItems();
+    const idx = list.findIndex((x) => x.id === activeItemId);
+    detailPrevBtn.disabled = idx <= 0;
+    detailNextBtn.disabled = idx < 0 || idx >= list.length - 1;
+  }
+
+  function stepDetail(delta) {
+    const list = visibleItems();
+    const idx = list.findIndex((x) => x.id === activeItemId);
+    const next = list[idx + delta];
+    if (next) openDetail(next.id);
+  }
+
   async function openDetail(id) {
     let item;
     try {
@@ -951,7 +978,7 @@
     detailPromptText.textContent = item.prompt || '(No description file found for this image.)';
     copyPromptLabel.textContent = 'Copy';
     copyPromptIcon.textContent = 'content_copy';
-    // CivAI: embedded SD metadata is the primary view — no "SD data" button.
+    // Prompt: embedded SD metadata is the primary view — no "SD data" button.
     // Caption keeps the prompt card plus the "SD data" button/modal.
     const sdPrimary = section === 'civiai' && !!item.sdMeta;
     detailSdCard.hidden = !sdPrimary;
@@ -961,6 +988,8 @@
     syncDetailFav();
 
     renderExtraThumbnails(item);
+    updateDetailNav();
+    if (detailView.hidden) galleryScrollTop = window.scrollY;
 
     galleryView.hidden = true;
     trashView.hidden = true;
@@ -987,6 +1016,7 @@
       trashView.hidden = true;
       comfyView.hidden = true;
     }
+    if (view.type !== 'comfyui') window.scrollTo({ top: galleryScrollTop, behavior: 'auto' });
   }
 
   async function softDeleteItem(id, opts) {
@@ -1102,7 +1132,7 @@
     if (e.target === sdModal) closeMetadataModal();
   });
 
-  // ---- Detail SD data card (CivAI primary view) ----
+  // ---- Detail SD data card (Prompt primary view) ----
   let activeDetailSdMeta = null;
 
   function sdParameterBlock(name, m) {
@@ -1240,6 +1270,57 @@
       // Finished: linger briefly so the result is readable, then dismiss.
       uploadStatusHideTimer = setTimeout(hideUploadStatus, icon === 'error' || icon === 'lock' ? 9000 : 5000);
     }
+  }
+
+  /**
+   * Server-side processing progress: a darker green fill rising over the
+   * upload fill inside the same bar, driven by the upload's ndjson
+   * `progress` events. The server streams one event per file while it
+   * parses, matches, and resizes — work that happens after all bytes have
+   * been sent, which is why the send fill alone saturates at 100% early.
+   */
+  function setUploadProcessing(pct) {
+    uploadProgressFillServer.style.width = pct + '%';
+    uploadProgressPercent.textContent = pct + '%';
+    uploadProgressTrack.setAttribute('aria-valuenow', String(pct));
+  }
+
+  function resetUploadProcessing() {
+    uploadProgressFillServer.style.width = '0%';
+  }
+
+  /**
+   * Incrementally parse the ndjson progress stream off an in-flight upload
+   * XHR. `onEvent` receives every streamed event; call `pump()` from the
+   * XHR's onprogress handler and `takeResult()` once it finishes — the
+   * latter falls back to a plain-JSON body for errors raised before the
+   * server starts streaming.
+   */
+  function pumpUploadStream(xhr, onEvent) {
+    let offset = 0;
+    let result = null;
+    function pump() {
+      const body = xhr.responseText || '';
+      let nl;
+      while ((nl = body.indexOf('\n', offset)) !== -1) {
+        const line = body.slice(offset, nl).trim();
+        offset = nl + 1;
+        if (!line) continue;
+        let ev = null;
+        try { ev = JSON.parse(line); } catch (_) { continue; }
+        if (!ev) continue;
+        if (ev.type === 'result') result = ev;
+        else if (onEvent) onEvent(ev);
+      }
+    }
+    return {
+      pump,
+      takeResult() {
+        pump();
+        if (result) return result;
+        try { return JSON.parse(xhr.responseText); } catch (_) { return null; }
+      },
+    };
   }
 
   dismissStatusBtn.addEventListener('click', hideUploadStatus);
@@ -1494,7 +1575,21 @@
     if (typeof uploadResultsModal.close === 'function') uploadResultsModal.close();
   });
 
-  function uploadDirectory(entries) {
+  let uploadInFlight = false;
+
+  /**
+   * Upload [{ file, relPath }] entries to the active section's /api/upload.
+   * `destOverride` ({ mode: 'main' } or { mode: 'gallery', galleryId }) comes
+   * from drag-and-drop onto the open gallery/library; the Upload button flow
+   * passes nothing and uses the destination remembered in localStorage.
+   */
+  function uploadDirectory(entries, destOverride) {
+    if (uploadInFlight) {
+      showToast('An upload is already in progress', 'info');
+      return;
+    }
+    uploadInFlight = true;
+    resetUploadProcessing();
     setUploadStatus('sync', 'Image upload', 'Uploading ' + entries.length + ' files\u2026', 0);
     showGallery();
 
@@ -1503,20 +1598,28 @@
       // Third arg preserves the relative path for .txt pairing.
       form.append('files', entry.file, entry.relPath);
     }
-    const dest = readUploadDest();
+    const dest = destOverride || readUploadDest();
     if (dest.mode === 'new' && dest.galleryName) form.append('galleryName', dest.galleryName);
     else if (dest.mode === 'gallery' && dest.galleryId) form.append('galleryId', dest.galleryId);
 
     const xhr = new XMLHttpRequest();
+    const stream = pumpUploadStream(xhr, (ev) => {
+      if (ev.type === 'start') uploadStatusText.textContent = 'Processing 0/' + ev.total + ' \u2026';
+      else if (ev.type === 'progress') {
+        setUploadProcessing(ev.total > 0 ? Math.round((ev.done / ev.total) * 100) : 0);
+        uploadStatusText.textContent = 'Processing ' + ev.done + '/' + ev.total + ' \u2014 ' + ev.file;
+      }
+    });
     xhr.open('POST', libUrl('/api/upload'));
+    xhr.onprogress = () => stream.pump();
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         setUploadStatus('sync', 'Image upload', 'Uploading files\u2026', Math.round((e.loaded / e.total) * 100));
       }
     };
     xhr.onload = () => {
-      let result = null;
-      try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
+      uploadInFlight = false;
+      const result = stream.takeResult();
       if (xhr.status === 401) {
         setUploadStatus('lock', 'Image upload', 'Session expired \u2014 sign in again', 100);
         requireLogin();
@@ -1524,7 +1627,10 @@
       }
       if (xhr.status >= 200 && xhr.status < 300 && result) {
         const n = result.imported;
-        let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into the gallery.';
+        const galName = dest.mode === 'gallery' ? ((galleries.find((g) => g.id === dest.galleryId) || {}).name || '') : '';
+        const destLabel = result.galleryName || galName;
+        const destText = destLabel ? '\u201C' + destLabel + '\u201D' : 'the main library';
+        let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into ' + destText + '.';
         if (result.duplicates && result.duplicates.length) {
           msg += ' ' + result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped.';
         }
@@ -1533,7 +1639,7 @@
         const skippedImages = (result.skipped || []).filter((s) => !/\.txt$/i.test(s.file));
         openUploadResultsModal({
           title: 'Upload results',
-          summary: n + ' image' + (n === 1 ? '' : 's') + ' imported to gallery',
+          summary: n + ' image' + (n === 1 ? '' : 's') + ' imported to ' + destText,
           countLabel: 'Images processed',
           count: n + (result.duplicates || []).length + skippedImages.length + (result.errors || []).length,
           matchedLabel: 'Details matched',
@@ -1553,11 +1659,104 @@
       }
     };
     xhr.onerror = () => {
+      uploadInFlight = false;
       setUploadStatus('error', 'Image upload', 'Upload failed \u2014 network error', 100);
       showToast('Upload failed \u2014 network error', 'error');
     };
     xhr.send(form);
   }
+
+  // ---- Drag-and-drop upload: dropping image files (or folders) from the OS
+  // onto the open gallery/library view uploads them to that destination.
+  // Card moves drag text/plain item ids and never match isFileDrag, so the
+  // existing sidebar drop targets keep working untouched. ----
+  function isFileDrag(e) {
+    return !!e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') !== -1;
+  }
+
+  function extOfPath(p) {
+    const dot = p.lastIndexOf('.');
+    return dot === -1 ? '' : p.slice(dot).toLowerCase();
+  }
+
+  function showGalleryDropOverlay() {
+    const target = view.type === 'gallery'
+      ? ((galleries.find((g) => g.id === view.id) || {}).name || 'Gallery')
+      : 'Main library';
+    galleryDropTarget.textContent = 'Uploads to \u201C' + target + '\u201D';
+    const civiai = section === 'civiai';
+    galleryDropHint.hidden = !civiai;
+    if (civiai) galleryDropHint.textContent = 'Only images with embedded SD prompts are imported.';
+    galleryDropOverlay.hidden = false;
+  }
+
+  function hideGalleryDropOverlay() {
+    galleryDropOverlay.hidden = true;
+  }
+
+  // Collect dropped files/folders into [{ file, relPath }] upload entries,
+  // keeping folder structure so same-stem .txt pairing still works.
+  async function collectDroppedEntries(dataTransfer) {
+    const out = [];
+    const entries = Array.from(dataTransfer.items || [])
+      .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+      .filter(Boolean);
+    async function walk(entry, prefix) {
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        const relPath = prefix + entry.name;
+        if (UPLOADABLE_EXTS.has(extOfPath(relPath))) out.push({ file, relPath });
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          if (!children.length) break;
+          for (const child of children) await walk(child, prefix + entry.name + '/');
+        }
+      }
+    }
+    if (entries.length) {
+      for (const entry of entries) await walk(entry, '');
+      return out;
+    }
+    // Fallback for browsers without webkitGetAsEntry: the flat file list.
+    for (const file of Array.from(dataTransfer.files || [])) {
+      if (UPLOADABLE_EXTS.has(extOfPath(file.name))) out.push({ file, relPath: file.name });
+    }
+    return out;
+  }
+
+  async function handleGalleryFilesDrop(e) {
+    const entries = await collectDroppedEntries(e.dataTransfer);
+    if (!entries.length) {
+      showToast('Nothing to upload — drop image files or folders', 'info');
+      return;
+    }
+    const dest = view.type === 'gallery' ? { mode: 'gallery', galleryId: view.id } : { mode: 'main' };
+    uploadDirectory(entries, dest);
+  }
+
+  galleryView.addEventListener('dragenter', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    showGalleryDropOverlay();
+  });
+  galleryView.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    showGalleryDropOverlay();
+  });
+  galleryView.addEventListener('dragleave', (e) => {
+    if (!isFileDrag(e)) return;
+    if (!galleryView.contains(e.relatedTarget)) hideGalleryDropOverlay();
+  });
+  galleryView.addEventListener('drop', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    hideGalleryDropOverlay();
+    handleGalleryFilesDrop(e);
+  });
 
   /**
    * "Upload Generated": POST every selected file to /api/upload-generated.
@@ -1567,6 +1766,7 @@
    * `entries`: [{ file, relPath }] from the directory picker.
    */
   function uploadGenerated(entries) {
+    resetUploadProcessing();
     setUploadStatus('auto_awesome', 'Generated upload', 'Uploading ' + entries.length + ' generated images\u2026', 0);
     showGallery();
 
@@ -1577,15 +1777,22 @@
     }
 
     const xhr = new XMLHttpRequest();
+    const stream = pumpUploadStream(xhr, (ev) => {
+      if (ev.type === 'start') uploadStatusText.textContent = 'Matching 0/' + ev.total + ' \u2026';
+      else if (ev.type === 'progress') {
+        setUploadProcessing(ev.total > 0 ? Math.round((ev.done / ev.total) * 100) : 0);
+        uploadStatusText.textContent = 'Matching ' + ev.done + '/' + ev.total + ' \u2014 ' + ev.file;
+      }
+    });
     xhr.open('POST', libUrl('/api/upload-generated'));
+    xhr.onprogress = () => stream.pump();
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         setUploadStatus('auto_awesome', 'Generated upload', 'Uploading generated images\u2026', Math.round((e.loaded / e.total) * 100));
       }
     };
     xhr.onload = () => {
-      let result = null;
-      try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
+      const result = stream.takeResult();
       if (xhr.status === 401) {
         setUploadStatus('lock', 'Generated upload', 'Session expired \u2014 sign in again', 100);
         requireLogin();
@@ -1700,6 +1907,15 @@
 
   // ---- Navigation ----
   backToGalleryBtn.addEventListener('click', showGallery);
+  detailPrevBtn.addEventListener('click', () => stepDetail(-1));
+  detailNextBtn.addEventListener('click', () => stepDetail(1));
+  document.addEventListener('keydown', (e) => {
+    if (detailView.hidden || document.querySelector('dialog[open]')) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (e.key === 'ArrowLeft' && !detailPrevBtn.disabled) { e.preventDefault(); stepDetail(-1); }
+    else if (e.key === 'ArrowRight' && !detailNextBtn.disabled) { e.preventDefault(); stepDetail(1); }
+  });
   brandHomeBtn.addEventListener('click', () => setView('library'));
 
   // ---- Init ----

@@ -296,6 +296,26 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 /**
+ * Start the ndjson progress stream for a directory upload. The response is
+ * one JSON object per line: a `start` event, a `progress` event per processed
+ * file, and a final `result` event carrying the route's usual JSON payload.
+ * Errors raised before streaming begins (auth, unknown gallery, multer
+ * limits) still return their normal single-JSON responses.
+ */
+function startUploadStream(res, total) {
+  res.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  const send = (obj) => {
+    if (res.writableEnded) return;
+    try { res.write(JSON.stringify(obj) + '\n'); } catch (_) { /* client disconnected */ }
+  };
+  send({ type: 'start', total });
+  return send;
+}
+
+/**
  * Register the library routes for one section. `base` is the path prefix
  * ('/api' for Caption, '/api/civiai' for CivAI), `st` is the section's
  * store, and `mode` selects the directory-upload rules:
@@ -384,6 +404,12 @@ function registerLibraryUploadRoutes(base, st, mode) {
       }
     }
 
+    // Stream per-file progress while the (slow) parse/resize loop runs.
+    const totalImages = entries.filter((e) => e.isImage).length;
+    const sendProgress = startUploadStream(res, totalImages);
+    let processed = 0;
+    const emit = (file, status) => sendProgress({ type: 'progress', done: ++processed, total: totalImages, file, status });
+
     for (const e of entries) {
       if (!e.isImage) continue; // .txt and unknown files are consumed below
       try {
@@ -405,11 +431,13 @@ function registerLibraryUploadRoutes(base, st, mode) {
           // Caption imports require a readable .txt description next to the image.
           if (!txtName) {
             result.skipped.push({ file: e.name, reason: txtError ? 'Could not read the .txt description' : 'No matching .txt description' });
+            emit(e.base, 'skipped');
             continue;
           }
         } else if (!sdMeta || !(sdMeta.positive || '').trim()) {
           // CivAI imports require an embedded SD prompt.
           result.skipped.push({ file: e.name, reason: 'No embedded SD prompt' });
+          emit(e.base, 'skipped');
           continue;
         } else if (!txtName) {
           prompt = sdMeta.positive || '';
@@ -421,6 +449,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
             file: e.name,
             reason: txtName ? 'Duplicate image and description' : 'Duplicate image',
           });
+          emit(e.base, 'duplicate');
           continue;
         }
         dupKeys.add(dupKey);
@@ -457,8 +486,10 @@ function registerLibraryUploadRoutes(base, st, mode) {
           bytesLabel: formatBytes(primary.bytes),
         });
         if (mode === 'civiai' ? txtName : prompt) result.withDescription++;
+        emit(e.base, 'imported');
       } catch (err) {
         result.errors.push({ file: e.name, error: err.message || String(err) });
+        emit(e.base, 'error');
       } finally {
         await fsp.unlink(e.tmpPath).catch(() => {});
       }
@@ -473,7 +504,8 @@ function registerLibraryUploadRoutes(base, st, mode) {
     }
 
     await st.save();
-    res.json({ ...result, galleryId: targetGalleryId, galleryName: targetGalleryName });
+    sendProgress({ type: 'result', ...result, galleryId: targetGalleryId, galleryName: targetGalleryName });
+    res.end();
   });
 
   /**
@@ -493,6 +525,11 @@ function registerLibraryUploadRoutes(base, st, mode) {
       .filter((i) => !i.deletedAt && (i.prompt || '').trim())
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
+    // Stream per-file progress while the (slow) parse + similarity-match loop runs.
+    const sendProgress = startUploadStream(res, files.length);
+    let processed = 0;
+    const emit = (file, status) => sendProgress({ type: 'progress', done: ++processed, total: files.length, file, status });
+
     for (const f of files) {
       const name = safeName(f.originalname) || f.filename;
       const entryBase = path.posix.basename(name);
@@ -500,6 +537,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
       try {
         if (!IMAGE_EXTS.has(ext)) {
           result.skipped.push({ file: name, reason: 'Not an image' });
+          emit(name, 'skipped');
           continue;
         }
         const buf = await fsp.readFile(f.path);
@@ -507,6 +545,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
         const prompt = sdMeta && (sdMeta.positive || '').trim();
         if (!prompt) {
           result.ignored.push({ file: name, reason: 'No embedded SD prompt' });
+          emit(name, 'ignored');
           continue;
         }
         let best = null;
@@ -520,19 +559,23 @@ function registerLibraryUploadRoutes(base, st, mode) {
         }
         if (!best || bestScore < GENERATED_MATCH_THRESHOLD) {
           result.unmatched.push({ file: name, best: Number(bestScore.toFixed(2)) });
+          emit(name, 'unmatched');
           continue;
         }
         const extra = await saveExtraToItem(best, buf, entryBase, { ext: ext || '.img', sdMeta });
         result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)), thumbUrl: extra.thumbUrl || null });
+        emit(name, 'filed');
       } catch (err) {
         result.errors.push({ file: name, error: err.message || String(err) });
+        emit(name, 'error');
       } finally {
         await fsp.unlink(f.path).catch(() => {});
       }
     }
 
     await st.save();
-    res.json(result);
+    sendProgress({ type: 'result', ...result });
+    res.end();
   });
 }
 
