@@ -321,7 +321,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
    */
   app.post(base + '/upload', dirUpload, async (req, res) => {
     const files = req.files || [];
-    const result = { imported: 0, withDescription: 0, duplicates: [], skipped: [], errors: [] };
+    const result = { imported: 0, withDescription: 0, importedFiles: [], duplicates: [], skipped: [], errors: [] };
 
     // ---- Destination gallery ----
     let targetGalleryId = null;
@@ -440,6 +440,13 @@ function registerLibraryUploadRoutes(base, st, mode) {
           extras: [],
         });
         result.imported++;
+        result.importedFiles.push({
+          file: e.base,
+          id,
+          thumbUrl: '/media/thumbs/' + id + primary.ext,
+          dimensions: primary.width + ' \u00d7 ' + primary.height,
+          bytesLabel: formatBytes(primary.bytes),
+        });
         if (mode === 'civiai' ? txtName : prompt) result.withDescription++;
       } catch (err) {
         result.errors.push({ file: e.name, error: err.message || String(err) });
@@ -506,8 +513,8 @@ function registerLibraryUploadRoutes(base, st, mode) {
           result.unmatched.push({ file: name, best: Number(bestScore.toFixed(2)) });
           continue;
         }
-        await saveExtraToItem(best, buf, entryBase, { ext: ext || '.img', sdMeta });
-        result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)) });
+        const extra = await saveExtraToItem(best, buf, entryBase, { ext: ext || '.img', sdMeta });
+        result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)), thumbUrl: extra.thumbUrl || null });
       } catch (err) {
         result.errors.push({ file: name, error: err.message || String(err) });
       } finally {

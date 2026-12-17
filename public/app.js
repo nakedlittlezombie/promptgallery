@@ -24,11 +24,17 @@
   const generatedDirectoryInput = $('generated-directory-input');
   const uploadStatusBanner = $('upload-status-banner');
   const uploadStatusIcon = $('upload-status-icon');
+  const uploadStatusTitle = $('upload-status-title');
   const uploadStatusText = $('upload-status-text');
   const uploadProgressPercent = $('upload-progress-percent');
   const uploadProgressTrack = $('upload-progress-track');
   const uploadProgressFill = $('upload-progress-fill');
   const dismissStatusBtn = $('dismiss-status-btn');
+  const dirConfirmModal = $('dir-confirm-modal');
+  const dirConfirmTitle = $('dir-confirm-title');
+  const dirConfirmCount = $('dir-confirm-count');
+  const dirConfirmCancelBtn = $('dir-confirm-cancel-btn');
+  const dirConfirmUploadBtn = $('dir-confirm-upload-btn');
   const toastEl = $('toast');
   const toastIcon = $('toast-icon');
   const toastText = $('toast-text');
@@ -102,6 +108,20 @@
   const detailFavIcon = $('detail-fav-icon');
   const detailFavLabel = $('detail-fav-label');
   const detailDeleteBtn = $('detail-delete-btn');
+  const detailSdCard = $('detail-sd-card');
+  const detailPromptCard = $('detail-prompt-card');
+  const detailSdPositive = $('detail-sd-positive');
+  const detailSdNegative = $('detail-sd-negative');
+  const detailSdModel = $('detail-sd-model');
+  const detailSdSampler = $('detail-sd-sampler');
+  const detailSdStepsCfg = $('detail-sd-steps-cfg');
+  const detailSdSeed = $('detail-sd-seed');
+  const detailSdSize = $('detail-sd-size');
+  const detailSdFormat = $('detail-sd-format');
+  const detailSdCopyPositiveBtn = $('detail-sd-copy-positive-btn');
+  const detailSdCopyPositiveLabel = $('detail-sd-copy-positive-label');
+  const detailSdCopyAllBtn = $('detail-sd-copy-all-btn');
+  const detailSdCopyAllLabel = $('detail-sd-copy-all-label');
   const extraImagesInput = $('extra-images-input');
   const addExtraImagesBtn = $('add-extra-images-btn');
   const extraDropzone = $('extra-dropzone');
@@ -931,7 +951,13 @@
     detailPromptText.textContent = item.prompt || '(No description file found for this image.)';
     copyPromptLabel.textContent = 'Copy';
     copyPromptIcon.textContent = 'content_copy';
-    detailSdBtn.hidden = !item.sdMeta;
+    // CivAI: embedded SD metadata is the primary view — no "SD data" button.
+    // Caption keeps the prompt card plus the "SD data" button/modal.
+    const sdPrimary = section === 'civiai' && !!item.sdMeta;
+    detailSdCard.hidden = !sdPrimary;
+    detailPromptCard.hidden = sdPrimary;
+    detailSdBtn.hidden = sdPrimary || !item.sdMeta;
+    if (sdPrimary) renderDetailSdCard(item);
     syncDetailFav();
 
     renderExtraThumbnails(item);
@@ -1076,6 +1102,45 @@
     if (e.target === sdModal) closeMetadataModal();
   });
 
+  // ---- Detail SD data card (CivAI primary view) ----
+  let activeDetailSdMeta = null;
+
+  function sdParameterBlock(name, m) {
+    return (
+      (m.positive || '(none)') +
+      '\nNegative prompt: ' + (m.negative || '(none)') +
+      '\nSteps: ' + (m.steps || '\u2014') + ', Sampler: ' + (m.sampler || '\u2014') +
+      ', CFG scale: ' + (m.cfg || '\u2014') + ', Seed: ' + (m.seed || '\u2014') +
+      ', Size: ' + (m.size || '\u2014') + ', Model: ' + (m.model || '\u2014')
+    );
+  }
+
+  function renderDetailSdCard(item) {
+    const m = item.sdMeta || {};
+    activeDetailSdMeta = m;
+    detailSdPositive.textContent = m.positive || '(none)';
+    detailSdNegative.textContent = m.negative || '(none)';
+    setText(detailSdModel, m.model);
+    setText(detailSdSampler, m.sampler);
+    const stepsCfg = [m.steps ? m.steps + ' steps' : '', m.cfg ? 'CFG ' + m.cfg : ''].filter(Boolean).join(' \u00b7 ');
+    setText(detailSdStepsCfg, stepsCfg);
+    setText(detailSdSeed, m.seed);
+    setText(detailSdSize, m.size);
+    setText(detailSdFormat, m.format);
+    detailSdCopyPositiveLabel.textContent = 'Copy';
+    detailSdCopyAllLabel.textContent = 'Copy all parameters';
+  }
+
+  detailSdCopyPositiveBtn.addEventListener('click', () => {
+    copyText(detailSdPositive.textContent, detailSdCopyPositiveLabel, null, 'Copy', 'Copied');
+  });
+
+  detailSdCopyAllBtn.addEventListener('click', () => {
+    if (!activeDetailSdMeta) return;
+    const block = activeDetailSdMeta.raw || sdParameterBlock('detail', activeDetailSdMeta);
+    copyText(block, detailSdCopyAllLabel, null, 'Copy all parameters', 'Copied parameters');
+  });
+
   // ---- Copy helpers (codeblock-style feedback) ----
   function copyText(text, labelEl, iconEl, defaultText, doneText) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1107,13 +1172,7 @@
   modalCopyAllBtn.addEventListener('click', () => {
     if (!activeExtra) return;
     const m = activeExtra.sdMeta || {};
-    const block = m.raw || (
-      (m.positive || '(none)') +
-      '\nNegative prompt: ' + (m.negative || '(none)') +
-      '\nSteps: ' + (m.steps || '\u2014') + ', Sampler: ' + (m.sampler || '\u2014') +
-      ', CFG scale: ' + (m.cfg || '\u2014') + ', Seed: ' + (m.seed || '\u2014') +
-      ', Size: ' + (m.size || '\u2014') + ', Model: ' + (m.model || '\u2014')
-    );
+    const block = m.raw || sdParameterBlock('extra', m);
     copyText(block, modalCopyAllLabel, null, 'Copy all parameters', 'Copied parameters');
   });
 
@@ -1157,24 +1216,18 @@
 
   toastEl.addEventListener('click', hideToast);
 
-  // ---- Upload status banner ----
-  let uploadBannerHideTimer = null;
-  function setUploadStatus(icon, message, pct, done) {
-    clearTimeout(uploadBannerHideTimer);
+  // ---- Upload status banner (top-right card; stays until dismissed) ----
+  function setUploadStatus(icon, title, message, pct) {
     uploadStatusBanner.hidden = false;
     uploadStatusIcon.textContent = icon;
-    uploadStatusText.textContent = message;
+    uploadStatusTitle.textContent = title;
+    uploadStatusText.textContent = message || '';
     uploadProgressPercent.textContent = pct + '%';
     uploadProgressTrack.setAttribute('aria-valuenow', String(pct));
     uploadProgressFill.style.width = pct + '%';
-    if (done) {
-      // The result is reported by the centered toast; close the banner shortly after.
-      uploadBannerHideTimer = setTimeout(() => { uploadStatusBanner.hidden = true; }, 900);
-    }
   }
 
   dismissStatusBtn.addEventListener('click', () => {
-    clearTimeout(uploadBannerHideTimer);
     uploadStatusBanner.hidden = true;
   });
 
@@ -1245,20 +1298,102 @@
       writeUploadDest({ mode: 'main' });
     }
     closeUploadDestModal();
-    directoryInput.click();
+    pickDirectoryThenConfirm(uploadDirectory);
   });
 
+  // ---- Directory picking + in-app confirm (replaces the browser's native
+  // "Upload N files to this site?" prompt; the input fallback keeps working
+  // in browsers without the File System Access API) ----
+  const UPLOADABLE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff', '.txt']);
+
+  let dirConfirmAction = null;
+
+  function closeDirConfirmModal() {
+    dirConfirmAction = null;
+    if (typeof dirConfirmModal.close === 'function') dirConfirmModal.close();
+    else dirConfirmModal.removeAttribute('open');
+  }
+
+  function openDirConfirmModal(count, folderName, action) {
+    dirConfirmAction = action;
+    dirConfirmTitle.textContent = 'Upload ' + count + ' file' + (count === 1 ? '' : 's') + ' to this site?';
+    dirConfirmCount.textContent = 'This will upload all files from \u201C' + folderName + '\u201D.';
+    if (typeof dirConfirmModal.showModal === 'function') dirConfirmModal.showModal();
+    else dirConfirmModal.setAttribute('open', '');
+  }
+
+  dirConfirmCancelBtn.addEventListener('click', closeDirConfirmModal);
+  dirConfirmModal.addEventListener('click', (e) => {
+    if (e.target === dirConfirmModal) closeDirConfirmModal();
+  });
+  dirConfirmUploadBtn.addEventListener('click', () => {
+    const action = dirConfirmAction;
+    closeDirConfirmModal();
+    if (action) action();
+  });
+
+  async function collectDirectoryEntries(dirHandle) {
+    const out = [];
+    async function walk(handle, prefix) {
+      for await (const [name, entry] of handle.entries()) {
+        if (entry.kind === 'file') {
+          const dot = name.lastIndexOf('.');
+          const ext = dot === -1 ? '' : name.slice(dot).toLowerCase();
+          if (UPLOADABLE_EXTS.has(ext)) {
+            const file = await entry.getFile();
+            out.push({ file, relPath: prefix + name });
+          }
+        } else {
+          await walk(entry, prefix + name + '/');
+        }
+      }
+    }
+    await walk(dirHandle, '');
+    return out;
+  }
+
+  async function pickDirectoryThenConfirm(runAction) {
+    if (!window.showDirectoryPicker) {
+      directoryInput.click(); // fallback: legacy webkitdirectory input
+      return;
+    }
+    let dirHandle;
+    try {
+      dirHandle = await window.showDirectoryPicker();
+    } catch (err) {
+      return; // user cancelled the folder picker
+    }
+    let entries;
+    try {
+      entries = await collectDirectoryEntries(dirHandle);
+    } catch (err) {
+      console.error('Could not read the folder:', err);
+      showToast('Could not read that folder', 'error');
+      return;
+    }
+    if (!entries.length) {
+      showToast('No images or .txt descriptions found in that folder', 'info');
+      return;
+    }
+    openDirConfirmModal(entries.length, dirHandle.name, () => runAction(entries));
+  }
+
+  // Fallback path: legacy webkitdirectory inputs (browsers without the
+  // File System Access API still get the native dialog — unavoidable there).
   directoryInput.addEventListener('change', (e) => {
-    const files = Array.from(e.target.files || []);
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
     directoryInput.value = '';
-    if (files.length) uploadDirectory(files);
+    if (entries.length) uploadDirectory(entries);
   });
 
-  uploadGeneratedBtn.addEventListener('click', () => generatedDirectoryInput.click());
+  uploadGeneratedBtn.addEventListener('click', () => {
+    if (window.showDirectoryPicker) pickDirectoryThenConfirm(uploadGenerated);
+    else generatedDirectoryInput.click();
+  });
   generatedDirectoryInput.addEventListener('change', (e) => {
-    const files = Array.from(e.target.files || []);
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
     generatedDirectoryInput.value = '';
-    if (files.length) uploadGenerated(files);
+    if (entries.length) uploadGenerated(entries);
   });
 
   // ---- Upload results modal (design: #upload-results-modal) ----
@@ -1276,7 +1411,9 @@
   /**
    * Show the persistent upload results modal.
    * opts: { title, summary, countLabel, count, matchedLabel, matched, rows }
-   * rows: [{ icon, kind: 'ok'|'skip'|'error', text, detail? }]
+   * rows: [{ thumb?, icon?, kind: 'ok'|'skip'|'error', text, detail? }]
+   * A row with `thumb` renders a file thumbnail with the detail on a second
+   * line (design: filename over "640 × 480 · 85 KB"); other rows show an icon.
    */
   function openUploadResultsModal(opts) {
     uploadResultsTitle.textContent = opts.title || 'Upload results';
@@ -1290,30 +1427,44 @@
       const li = document.createElement('li');
       li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface';
 
-      const icon = document.createElement('span');
-      const iconColor = row.kind === 'error'
-        ? 'text-light-error dark:text-dark-error'
-        : row.kind === 'skip'
-          ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-          : 'text-light-primary dark:text-dark-primary';
-      icon.className = 'material-symbols-outlined text-[18px] shrink-0 ' + iconColor;
-      icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = row.icon || 'check_circle';
-      li.appendChild(icon);
+      if (row.thumb) {
+        const img = document.createElement('img');
+        img.src = row.thumb;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.className = 'w-10 h-10 rounded-sm object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container';
+        li.appendChild(img);
+      } else {
+        const icon = document.createElement('span');
+        const iconColor = row.kind === 'error'
+          ? 'text-light-error dark:text-dark-error'
+          : row.kind === 'skip'
+            ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+            : 'text-light-primary dark:text-dark-primary';
+        icon.className = 'material-symbols-outlined text-[18px] shrink-0 ' + iconColor;
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = row.icon || 'check_circle';
+        li.appendChild(icon);
+      }
+
+      const col = document.createElement('div');
+      col.className = 'min-w-0 flex-1 flex flex-col gap-0.5';
 
       const text = document.createElement('span');
-      text.className = 'min-w-0 flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface';
+      text.className = 'truncate font-mono text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface';
       text.textContent = row.text;
       text.title = row.text;
-      li.appendChild(text);
+      col.appendChild(text);
 
       if (row.detail) {
         const detail = document.createElement('span');
-        detail.className = 'shrink-0 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+        detail.className = 'truncate font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
         detail.textContent = row.detail;
         detail.title = row.detail;
-        li.appendChild(detail);
+        col.appendChild(detail);
       }
+      li.appendChild(col);
+
       uploadResultsList.appendChild(li);
     }
     if (typeof uploadResultsModal.showModal === 'function') uploadResultsModal.showModal();
@@ -1327,14 +1478,14 @@
     if (typeof uploadResultsModal.close === 'function') uploadResultsModal.close();
   });
 
-  function uploadDirectory(files) {
-    setUploadStatus('sync', 'Uploading ' + files.length + ' files\u2026', 0, false);
+  function uploadDirectory(entries) {
+    setUploadStatus('sync', 'Image upload', 'Uploading ' + entries.length + ' files\u2026', 0);
     showGallery();
 
     const form = new FormData();
-    for (const f of files) {
-      // Third arg preserves the browser-sent relative path for .txt pairing.
-      form.append('files', f, f.webkitRelativePath || f.name);
+    for (const entry of entries) {
+      // Third arg preserves the relative path for .txt pairing.
+      form.append('files', entry.file, entry.relPath);
     }
     const dest = readUploadDest();
     if (dest.mode === 'new' && dest.galleryName) form.append('galleryName', dest.galleryName);
@@ -1344,51 +1495,49 @@
     xhr.open('POST', libUrl('/api/upload'));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
-        setUploadStatus('sync', 'Uploading files\u2026', Math.round((e.loaded / e.total) * 100), false);
+        setUploadStatus('sync', 'Image upload', 'Uploading files\u2026', Math.round((e.loaded / e.total) * 100));
       }
     };
     xhr.onload = () => {
       let result = null;
       try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
       if (xhr.status === 401) {
-        setUploadStatus('lock', 'Session expired \u2014 sign in again', 100, true);
+        setUploadStatus('lock', 'Image upload', 'Session expired \u2014 sign in again', 100);
         requireLogin();
         return;
       }
       if (xhr.status >= 200 && xhr.status < 300 && result) {
-        const parts = [
-          'Imported ' + result.imported + ' image' + (result.imported === 1 ? '' : 's'),
-          result.withDescription + ' with descriptions',
-        ];
+        const n = result.imported;
+        let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into the gallery.';
         if (result.duplicates && result.duplicates.length) {
-          parts.push(result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped');
+          msg += ' ' + result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped.';
         }
-        if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
-        let msg = parts.join(' \u00b7 ');
-        if (result.galleryName) msg += ' \u2192 ' + result.galleryName;
-        setUploadStatus(result.imported > 0 ? 'check_circle' : 'info', msg, 100, true);
+        if (result.errors && result.errors.length) msg += ' ' + result.errors.length + ' failed.';
+        setUploadStatus(n > 0 ? 'check_circle' : 'info', 'Image upload', msg, 100);
+        const skippedImages = (result.skipped || []).filter((s) => !/\.txt$/i.test(s.file));
         openUploadResultsModal({
-          title: section === 'civiai' ? 'CivAI upload results' : 'Upload results',
-          summary: msg,
-          countLabel: 'Images imported',
-          count: result.imported,
-          matchedLabel: section === 'civiai' ? 'With .txt' : 'With descriptions',
-          matched: result.withDescription,
+          title: 'Upload results',
+          summary: n + ' image' + (n === 1 ? '' : 's') + ' imported to gallery',
+          countLabel: 'Images processed',
+          count: n + (result.duplicates || []).length + skippedImages.length + (result.errors || []).length,
+          matchedLabel: 'Details matched',
+          matched: n,
           rows: [
-            ...(result.skipped || []).map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
+            ...(result.importedFiles || []).map((f) => ({ thumb: f.thumbUrl, kind: 'ok', text: f.file, detail: f.dimensions + ' \u00b7 ' + f.bytesLabel })),
             ...(result.duplicates || []).map((d) => ({ icon: 'content_copy', kind: 'skip', text: d.file, detail: d.reason })),
+            ...skippedImages.map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
             ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
           ],
         });
         refreshAll();
       } else {
         const msg = (result && result.error) || ('HTTP ' + xhr.status);
-        setUploadStatus('error', 'Upload failed: ' + msg, 100, true);
+        setUploadStatus('error', 'Image upload', 'Upload failed: ' + msg, 100);
         showToast('Upload failed: ' + msg, 'error');
       }
     };
     xhr.onerror = () => {
-      setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+      setUploadStatus('error', 'Image upload', 'Upload failed \u2014 network error', 100);
       showToast('Upload failed \u2014 network error', 'error');
     };
     xhr.send(form);
@@ -1399,29 +1548,30 @@
    * The server files each image as a child (extra) of the library item
    * whose prompt best matches the image's embedded SD prompt (>= 90%);
    * images without an SD prompt — or without a match — are ignored.
+   * `entries`: [{ file, relPath }] from the directory picker.
    */
-  function uploadGenerated(files) {
-    setUploadStatus('auto_awesome', 'Uploading ' + files.length + ' generated images\u2026', 0, false);
+  function uploadGenerated(entries) {
+    setUploadStatus('auto_awesome', 'Generated upload', 'Uploading ' + entries.length + ' generated images\u2026', 0);
     showGallery();
 
     const form = new FormData();
-    for (const f of files) {
-      // Third arg preserves the browser-sent relative path.
-      form.append('files', f, f.webkitRelativePath || f.name);
+    for (const entry of entries) {
+      // Third arg preserves the relative path.
+      form.append('files', entry.file, entry.relPath);
     }
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', libUrl('/api/upload-generated'));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
-        setUploadStatus('auto_awesome', 'Uploading generated images\u2026', Math.round((e.loaded / e.total) * 100), false);
+        setUploadStatus('auto_awesome', 'Generated upload', 'Uploading generated images\u2026', Math.round((e.loaded / e.total) * 100));
       }
     };
     xhr.onload = () => {
       let result = null;
       try { result = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON */ }
       if (xhr.status === 401) {
-        setUploadStatus('lock', 'Session expired \u2014 sign in again', 100, true);
+        setUploadStatus('lock', 'Generated upload', 'Session expired \u2014 sign in again', 100);
         requireLogin();
         return;
       }
@@ -1434,16 +1584,16 @@
         if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
         if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
         const msg = parts.join(' \u00b7 ');
-        setUploadStatus(filed > 0 ? 'check_circle' : 'info', msg, 100, true);
+        setUploadStatus(filed > 0 ? 'check_circle' : 'info', 'Generated upload', msg, 100);
         openUploadResultsModal({
-          title: section === 'civiai' ? 'CivAI upload results' : 'Upload generated results',
-          summary: msg,
+          title: 'Upload results',
+          summary: filed + ' image' + (filed === 1 ? '' : 's') + ' imported to gallery',
           countLabel: 'Images processed',
-          count: filed + (result.ignored || []).length + (result.unmatched || []).length,
-          matchedLabel: 'Matched to parents',
+          count: filed + (result.ignored || []).length + (result.unmatched || []).length + (result.errors || []).length,
+          matchedLabel: 'Details matched',
           matched: filed,
           rows: [
-            ...(result.filed || []).map((f) => ({ icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
+            ...(result.filed || []).map((f) => ({ thumb: f.thumbUrl || null, icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
             ...(result.ignored || []).map((i) => ({ icon: 'block', kind: 'skip', text: i.file, detail: i.reason })),
             ...(result.unmatched || []).map((u) => ({ icon: 'help', kind: 'skip', text: u.file, detail: 'best ' + u.best })),
             ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
@@ -1452,12 +1602,12 @@
         refreshAll();
       } else {
         const errMsg = (result && result.error) || ('HTTP ' + xhr.status);
-        setUploadStatus('error', 'Upload failed: ' + errMsg, 100, true);
+        setUploadStatus('error', 'Generated upload', 'Upload failed: ' + errMsg, 100);
         showToast('Upload failed: ' + errMsg, 'error');
       }
     };
     xhr.onerror = () => {
-      setUploadStatus('error', 'Upload failed \u2014 network error', 100, true);
+      setUploadStatus('error', 'Generated upload', 'Upload failed \u2014 network error', 100);
       showToast('Upload failed \u2014 network error', 'error');
     };
     xhr.send(form);
