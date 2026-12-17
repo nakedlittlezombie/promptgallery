@@ -1216,8 +1216,19 @@
 
   toastEl.addEventListener('click', hideToast);
 
-  // ---- Upload status banner (top-right card; stays until dismissed) ----
+  // ---- Upload status banner (top-right card; auto-hides once finished) ----
+  let uploadStatusHideTimer = null;
+  const UPLOAD_FINAL_ICONS = new Set(['check_circle', 'info', 'error', 'lock']);
+
+  function hideUploadStatus() {
+    clearTimeout(uploadStatusHideTimer);
+    uploadStatusHideTimer = null;
+    uploadStatusBanner.hidden = true;
+  }
+
   function setUploadStatus(icon, title, message, pct) {
+    clearTimeout(uploadStatusHideTimer);
+    uploadStatusHideTimer = null;
     uploadStatusBanner.hidden = false;
     uploadStatusIcon.textContent = icon;
     uploadStatusTitle.textContent = title;
@@ -1225,11 +1236,13 @@
     uploadProgressPercent.textContent = pct + '%';
     uploadProgressTrack.setAttribute('aria-valuenow', String(pct));
     uploadProgressFill.style.width = pct + '%';
+    if (UPLOAD_FINAL_ICONS.has(icon)) {
+      // Finished: linger briefly so the result is readable, then dismiss.
+      uploadStatusHideTimer = setTimeout(hideUploadStatus, icon === 'error' || icon === 'lock' ? 9000 : 5000);
+    }
   }
 
-  dismissStatusBtn.addEventListener('click', () => {
-    uploadStatusBanner.hidden = true;
-  });
+  dismissStatusBtn.addEventListener('click', hideUploadStatus);
 
   // ---- Directory upload (image + same-stem .txt pairing happens server-side) ----
   // The destination dialog picks an existing gallery, a new gallery, or the
