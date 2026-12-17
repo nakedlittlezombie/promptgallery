@@ -25,3 +25,13 @@
 dialog::backdrop {
   background: rgba(12, 14, 18, 0.72);
 }
+
+/* Sidebar nav active state (toggled by app.js via aria-current) */
+.nav-view-btn[aria-current='page'] {
+  @apply bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant;
+}
+
+/* Favorite / pin-favorites toggles (toggled by app.js via aria-pressed) */
+.fav-toggle[aria-pressed='true'] {
+  @apply text-light-secondary dark:text-dark-secondary;
+}

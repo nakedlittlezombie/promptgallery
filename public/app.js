@@ -5,11 +5,14 @@
 
   // ---- DOM refs ----
   const galleryView = $('gallery-view');
+  const trashView = $('trash-view');
   const detailView = $('detail-view');
   const galleryGrid = $('gallery-grid');
   const galleryEmpty = $('gallery-empty');
   const galleryEmptyTitle = $('gallery-empty-title');
   const galleryEmptyText = $('gallery-empty-text');
+  const galleryHeading = $('gallery-heading');
+  const gallerySubtitle = $('gallery-subtitle');
   const galleryCountBadge = $('gallery-count-badge');
   const searchInput = $('search-input-01');
   const searchForm = $('gallery-search-form');
@@ -28,6 +31,25 @@
   const themeToggleBtn = $('theme-toggle-btn');
   const themeToggleIcon = $('theme-toggle-icon');
 
+  const navLibraryBtn = $('nav-library-btn');
+  const navLibraryCount = $('nav-library-count');
+  const navTrashBtn = $('nav-trash-btn');
+  const navTrashCount = $('nav-trash-count');
+  const galleriesList = $('galleries-list');
+  const newGalleryForm = $('new-gallery-form');
+  const newGalleryInput = $('new-gallery-input');
+
+  const sortSelect = $('sort-select');
+  const sortDirBtn = $('sort-dir-btn');
+  const sortDirIcon = $('sort-dir-icon');
+  const pinFavsBtn = $('pin-favs-btn');
+  const pinFavsIcon = $('pin-favs-icon');
+
+  const trashGrid = $('trash-grid');
+  const trashEmpty = $('trash-empty');
+  const trashCountBadge = $('trash-count-badge');
+  const emptyTrashBtn = $('empty-trash-btn');
+
   const backToGalleryBtn = $('back-to-gallery-btn');
   const detailTitle = $('detail-title');
   const detailSubtitle = $('detail-subtitle');
@@ -39,6 +61,10 @@
   const copyPromptBtn = $('copy-prompt-btn');
   const copyPromptIcon = $('copy-prompt-icon');
   const copyPromptLabel = $('copy-prompt-label');
+  const detailFavBtn = $('detail-fav-btn');
+  const detailFavIcon = $('detail-fav-icon');
+  const detailFavLabel = $('detail-fav-label');
+  const detailDeleteBtn = $('detail-delete-btn');
   const extraImagesInput = $('extra-images-input');
   const addExtraImagesBtn = $('add-extra-images-btn');
   const extraDropzone = $('extra-dropzone');
@@ -64,7 +90,13 @@
   const modalCopyAllLabel = $('modal-copy-all-label');
 
   // ---- State ----
-  let items = [];
+  let items = [];        // active (non-trashed) items
+  let galleries = [];
+  let trashItems = [];
+  let view = { type: 'library', id: null }; // library | gallery | trash
+  let sortKey = 'upload';   // upload | created | size | images
+  let sortDir = 'desc';     // desc | asc
+  let pinFavs = false;
   let activeItemId = null;
   let activeExtra = null;
 
@@ -86,7 +118,7 @@
     applyTheme(!document.documentElement.classList.contains('dark'));
   });
 
-  // ---- Gallery ----
+  // ---- Data loading ----
   async function loadItems() {
     try {
       const res = await fetch('/api/items');
@@ -96,16 +128,62 @@
       console.error('Failed to load library:', err);
       items = [];
     }
-    renderGallery();
   }
 
+  async function loadGalleries() {
+    try {
+      const res = await fetch('/api/galleries');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      galleries = await res.json();
+    } catch (err) {
+      console.error('Failed to load galleries:', err);
+      galleries = [];
+    }
+  }
+
+  async function loadTrash() {
+    try {
+      const res = await fetch('/api/trash');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      trashItems = await res.json();
+    } catch (err) {
+      console.error('Failed to load trash:', err);
+      trashItems = [];
+    }
+  }
+
+  /** Refetch everything and repaint (used after mutations). */
+  async function refreshAll() {
+    await Promise.all([loadItems(), loadGalleries(), loadTrash()]);
+    renderAll();
+  }
+
+  function renderAll() {
+    renderSidebar();
+    if (view.type === 'trash') renderTrash();
+    else renderGallery();
+  }
+
+  // ---- Gallery ----
   function currentQuery() {
     return (searchInput.value || mobileSearchInput.value || '').trim().toLowerCase();
   }
 
+  function sortValue(item) {
+    switch (sortKey) {
+      case 'size': return Number(item.bytes) || 0;
+      case 'images': return Number(item.imageCount) || 1;
+      case 'created': return Date.parse(item.fileCreatedAt || '') || 0;
+      default: return Date.parse(item.createdAt || '') || 0;
+    }
+  }
+
   function renderGallery() {
     const query = currentQuery();
-    const filtered = items.filter((item) => {
+    const base = view.type === 'gallery'
+      ? items.filter((item) => item.galleryId === view.id)
+      : items.filter((item) => !item.galleryId);
+    const filtered = base.filter((item) => {
       if (!query) return true;
       return (
         item.imageName.toLowerCase().includes(query) ||
@@ -113,23 +191,30 @@
       );
     });
 
-    galleryCountBadge.textContent = filtered.length + (filtered.length === 1 ? ' item' : ' items');
+    const dir = sortDir === 'asc' ? 1 : -1;
+    const sorted = filtered.slice().sort((a, b) => (sortValue(a) - sortValue(b)) * dir);
+    if (pinFavs) sorted.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+
+    galleryCountBadge.textContent = sorted.length + (sorted.length === 1 ? ' item' : ' items');
     galleryGrid.innerHTML = '';
 
-    if (filtered.length === 0) {
+    if (sorted.length === 0) {
       galleryEmpty.hidden = false;
-      if (items.length === 0) {
+      if (query) {
+        galleryEmptyTitle.textContent = 'No matching prompts';
+        galleryEmptyText.textContent = 'Try clearing the filter.';
+      } else if (view.type === 'gallery') {
+        galleryEmptyTitle.textContent = 'This gallery is empty';
+        galleryEmptyText.textContent = 'Drag images from the main library onto this gallery in the sidebar.';
+      } else {
         galleryEmptyTitle.textContent = 'Prompt archive is empty';
         galleryEmptyText.textContent = 'Upload a directory of images with matching .txt descriptions to get started.';
-      } else {
-        galleryEmptyTitle.textContent = 'No matching prompts';
-        galleryEmptyText.textContent = 'Try clearing the filter or uploading a new directory.';
       }
       return;
     }
     galleryEmpty.hidden = true;
 
-    for (const item of filtered) galleryGrid.appendChild(buildCard(item));
+    for (const item of sorted) galleryGrid.appendChild(buildCard(item));
   }
 
   function buildCard(item) {
@@ -151,16 +236,34 @@
           : '')
       : '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">No extra images</span>';
 
+    const fav = !!item.favorite;
     card.innerHTML =
       '<div class="p-gutter-sm flex flex-col gap-gutter-sm">' +
-        '<div class="w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
-          '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
+        '<div class="relative w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
+          '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" draggable="false" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
+          '<button type="button" class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-7 h-7 rounded-full bg-light-surface-container-lowest/85 dark:bg-dark-surface-container-lowest/85 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" aria-label="' + (fav ? 'Remove from favorites' : 'Add to favorites') + '" aria-pressed="' + fav + '">' +
+            '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">star</span>' +
+          '</button>' +
         '</div>' +
         '<div class="flex items-center gap-gutter-xs overflow-hidden min-h-[32px]">' + strip + '</div>' +
       '</div>';
 
+    card.querySelector('.fav-toggle').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFavorite(item.id);
+    });
+
+    card.draggable = true;
+    card.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', item.id);
+      e.dataTransfer.effectAllowed = 'move';
+      card.classList.add('opacity-50');
+    });
+    card.addEventListener('dragend', () => card.classList.remove('opacity-50'));
+
     card.addEventListener('click', () => openDetail(item.id));
     card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return; // let inner controls handle their own keys
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         openDetail(item.id);
@@ -168,6 +271,309 @@
     });
     return card;
   }
+
+  // ---- Favorites ----
+  async function toggleFavorite(id) {
+    const item = items.find((x) => x.id === id);
+    if (!item) return;
+    const prev = item.favorite;
+    item.favorite = !prev;
+    renderGallery();
+    syncDetailFav();
+    try {
+      const res = await fetch('/api/items/' + encodeURIComponent(id) + '/favorite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ favorite: item.favorite }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (err) {
+      item.favorite = prev;
+      renderGallery();
+      syncDetailFav();
+      console.error('Failed to update favorite:', err);
+    }
+  }
+
+  function syncDetailFav() {
+    const item = items.find((x) => x.id === activeItemId);
+    const fav = !!(item && item.favorite);
+    detailFavBtn.setAttribute('aria-pressed', String(fav));
+    detailFavIcon.style.fontVariationSettings = "'FILL' " + (fav ? 1 : 0);
+    detailFavLabel.textContent = fav ? 'Favorited' : 'Favorite';
+  }
+
+  detailFavBtn.addEventListener('click', () => {
+    if (activeItemId) toggleFavorite(activeItemId);
+  });
+
+  // ---- Galleries (sidebar) ----
+  function setActiveNav(btn, active) {
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  }
+
+  /** Make an element a drag-and-drop target for card drags. */
+  function makeDropTarget(el, onDrop) {
+    const on = ['ring-2', 'ring-inset', 'ring-light-primary', 'dark:ring-dark-primary'];
+    el.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      el.classList.add(...on);
+    });
+    el.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+      el.classList.remove(...on);
+    });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.classList.remove(...on);
+      const id = e.dataTransfer.getData('text/plain');
+      if (id) onDrop(id);
+    });
+  }
+
+  function renderSidebar() {
+    navLibraryCount.textContent = String(items.filter((i) => !i.galleryId).length);
+    setActiveNav(navLibraryBtn, view.type === 'library');
+
+    galleriesList.innerHTML = '';
+    if (galleries.length === 0) {
+      const hint = document.createElement('p');
+      hint.className = 'font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-sm py-gutter-xs';
+      hint.textContent = 'No galleries yet — create one below.';
+      galleriesList.appendChild(hint);
+    }
+    for (const g of galleries) galleriesList.appendChild(buildGalleryRow(g));
+
+    navTrashCount.textContent = String(trashItems.length);
+    setActiveNav(navTrashBtn, view.type === 'trash');
+  }
+
+  function buildGalleryRow(g) {
+    const row = document.createElement('div');
+    row.className = 'group flex items-center gap-gutter-xs shrink-0 rounded';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nav-view-btn flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary';
+    btn.setAttribute('aria-label', 'Open gallery ' + g.name);
+    if (view.type === 'gallery' && view.id === g.id) btn.setAttribute('aria-current', 'page');
+    const count = items.filter((i) => i.galleryId === g.id).length;
+    btn.innerHTML =
+      '<span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder</span>' +
+      '<span class="max-w-[140px] md:max-w-none md:flex-1 text-left truncate" data-design-text-token="label-lg">' + escapeHtml(g.name) + '</span>' +
+      '<span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">' + count + '</span>';
+    btn.addEventListener('click', () => setView('gallery', g.id));
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'inline-flex items-center justify-center w-7 h-7 shrink-0 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-light-error dark:hover:text-dark-error transition-opacity duration-state-change ease-state-change';
+    del.setAttribute('aria-label', 'Delete gallery ' + g.name);
+    del.innerHTML = '<span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>';
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteGallery(g.id);
+    });
+
+    row.append(btn, del);
+    makeDropTarget(row, (id) => moveItemToGallery(id, g.id));
+    return row;
+  }
+
+  async function moveItemToGallery(id, galleryId) {
+    const item = items.find((x) => x.id === id);
+    if (!item) return;
+    const target = galleryId || null;
+    if ((item.galleryId || null) === target) return;
+    const prev = item.galleryId || null;
+    item.galleryId = target;
+    renderAll();
+    try {
+      const res = await fetch('/api/items/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ galleryId: target }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (err) {
+      item.galleryId = prev;
+      renderAll();
+      console.error('Failed to move image:', err);
+    }
+  }
+
+  newGalleryForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = newGalleryInput.value.trim();
+    if (!name) return;
+    newGalleryInput.value = '';
+    try {
+      const res = await fetch('/api/galleries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const gallery = await res.json();
+      galleries.push(gallery);
+      setView('gallery', gallery.id);
+    } catch (err) {
+      console.error('Failed to create gallery:', err);
+    }
+  });
+
+  async function deleteGallery(id) {
+    const g = galleries.find((x) => x.id === id);
+    if (!g) return;
+    const inside = items.filter((i) => i.galleryId === id).length;
+    const msg = inside
+      ? 'Delete gallery "' + g.name + '"? Its ' + inside + ' image' + (inside === 1 ? '' : 's') + ' will return to the main library.'
+      : 'Delete gallery "' + g.name + '"?';
+    if (!window.confirm(msg)) return;
+    try {
+      const res = await fetch('/api/galleries/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      galleries = galleries.filter((x) => x.id !== id);
+      for (const i of items) if (i.galleryId === id) i.galleryId = null;
+      if (view.type === 'gallery' && view.id === id) view = { type: 'library', id: null };
+      renderAll();
+      updateGalleryHeading();
+    } catch (err) {
+      console.error('Failed to delete gallery:', err);
+    }
+  }
+
+  // ---- Views (library / gallery / trash) ----
+  function updateGalleryHeading() {
+    if (view.type === 'gallery') {
+      const g = galleries.find((x) => x.id === view.id);
+      galleryHeading.textContent = g ? g.name : 'Gallery';
+      gallerySubtitle.textContent = 'Images in this gallery are hidden from the main library. Drag a card onto "Main library" to move it back.';
+    } else {
+      galleryHeading.textContent = 'Prompt archive';
+      gallerySubtitle.textContent = 'Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.';
+    }
+  }
+
+  function setView(type, id) {
+    view = { type: type, id: id || null };
+    detailView.hidden = true;
+    activeItemId = null;
+    activeExtra = null;
+    if (type === 'trash') {
+      galleryView.hidden = true;
+      trashView.hidden = false;
+      renderTrash();
+    } else {
+      galleryView.hidden = false;
+      trashView.hidden = true;
+      updateGalleryHeading();
+      renderGallery();
+    }
+    renderSidebar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  navLibraryBtn.addEventListener('click', () => setView('library'));
+  navTrashBtn.addEventListener('click', () => setView('trash'));
+  makeDropTarget(navLibraryBtn, (id) => moveItemToGallery(id, null));
+  makeDropTarget(navTrashBtn, (id) => softDeleteItem(id, { confirm: false }));
+
+  // ---- Trash ----
+  function renderTrash() {
+    trashCountBadge.textContent = trashItems.length + (trashItems.length === 1 ? ' item' : ' items');
+    trashGrid.innerHTML = '';
+    if (trashItems.length === 0) {
+      trashEmpty.hidden = false;
+      return;
+    }
+    trashEmpty.hidden = true;
+    for (const item of trashItems) trashGrid.appendChild(buildTrashCard(item));
+  }
+
+  function buildTrashCard(item) {
+    const card = document.createElement('div');
+    card.className = 'h-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden flex flex-col';
+    card.innerHTML =
+      '<div class="w-full aspect-[4/3] bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
+        '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" class="w-full h-full object-cover grayscale opacity-70" />' +
+      '</div>' +
+      '<div class="p-gutter-sm flex items-center justify-between gap-gutter-sm">' +
+        '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">' + escapeHtml(item.imageName) + '</span>' +
+        '<button type="button" class="restore-btn inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" aria-label="Restore ' + escapeHtml(item.imageName) + '">' +
+          '<span class="material-symbols-outlined text-[15px]" aria-hidden="true">restore</span>' +
+          '<span data-design-text-token="label-sm">Restore</span>' +
+        '</button>' +
+      '</div>';
+    card.querySelector('.restore-btn').addEventListener('click', () => restoreItem(item.id));
+    return card;
+  }
+
+  async function restoreItem(id) {
+    try {
+      const res = await fetch('/api/items/' + encodeURIComponent(id) + '/restore', { method: 'POST' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const restored = await res.json();
+      trashItems = trashItems.filter((x) => x.id !== id);
+      if (!items.some((x) => x.id === id)) items.push(restored);
+      renderAll();
+    } catch (err) {
+      console.error('Failed to restore image:', err);
+    }
+  }
+
+  emptyTrashBtn.addEventListener('click', async () => {
+    if (trashItems.length === 0) return;
+    if (!window.confirm('Permanently delete ' + trashItems.length + ' image' + (trashItems.length === 1 ? '' : 's') + '? This cannot be undone.')) return;
+    try {
+      const res = await fetch('/api/trash', { method: 'DELETE' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      trashItems = [];
+      renderAll();
+    } catch (err) {
+      console.error('Failed to empty trash:', err);
+    }
+  });
+
+  // ---- Sort controls (persisted) ----
+  function persistSortPrefs() {
+    try {
+      localStorage.setItem('promptgallery-sort', sortKey);
+      localStorage.setItem('promptgallery-sort-dir', sortDir);
+      localStorage.setItem('promptgallery-pin-favs', pinFavs ? '1' : '0');
+    } catch (e) {}
+  }
+
+  function updateSortDirBtn() {
+    const desc = sortDir === 'desc';
+    sortDirIcon.textContent = desc ? 'arrow_downward' : 'arrow_upward';
+    sortDirBtn.setAttribute('aria-label', 'Sort direction: ' + (desc ? 'descending' : 'ascending'));
+    sortDirBtn.title = desc ? 'Descending — newest / largest first' : 'Ascending — oldest / smallest first';
+  }
+
+  function updatePinFavsBtn() {
+    pinFavsBtn.setAttribute('aria-pressed', String(pinFavs));
+    pinFavsIcon.style.fontVariationSettings = "'FILL' " + (pinFavs ? 1 : 0);
+  }
+
+  sortSelect.addEventListener('change', () => {
+    sortKey = sortSelect.value;
+    persistSortPrefs();
+    renderGallery();
+  });
+  sortDirBtn.addEventListener('click', () => {
+    sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+    updateSortDirBtn();
+    persistSortPrefs();
+    renderGallery();
+  });
+  pinFavsBtn.addEventListener('click', () => {
+    pinFavs = !pinFavs;
+    updatePinFavsBtn();
+    persistSortPrefs();
+    renderGallery();
+  });
 
   // ---- Detail view ----
   async function openDetail(id) {
@@ -181,6 +587,9 @@
       return;
     }
     activeItemId = item.id;
+    const idx = items.findIndex((x) => x.id === item.id);
+    if (idx >= 0) items[idx] = item;
+    else items.unshift(item);
 
     detailTitle.textContent = item.imageName;
     detailSubtitle.textContent = item.width + ' \u00d7 ' + item.height;
@@ -192,20 +601,49 @@
     detailPromptText.textContent = item.prompt || '(No description file found for this image.)';
     copyPromptLabel.textContent = 'Copy';
     copyPromptIcon.textContent = 'content_copy';
+    syncDetailFav();
 
     renderExtraThumbnails(item);
 
     galleryView.hidden = true;
+    trashView.hidden = true;
     detailView.hidden = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function showGallery() {
     detailView.hidden = true;
-    galleryView.hidden = false;
     activeItemId = null;
     activeExtra = null;
+    if (view.type === 'trash') {
+      galleryView.hidden = true;
+      trashView.hidden = false;
+    } else {
+      galleryView.hidden = false;
+      trashView.hidden = true;
+    }
   }
+
+  async function softDeleteItem(id, opts) {
+    const item = items.find((x) => x.id === id);
+    const name = item ? item.imageName : 'this image';
+    if (opts.confirm !== false && !window.confirm('Delete ' + name + ' and its extra images? It will move to the Trash.')) return;
+    try {
+      const res = await fetch('/api/items/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      items = items.filter((x) => x.id !== id);
+      await loadTrash(); // keep the trash badge and view in sync
+      showGallery();
+      renderAll();
+    } catch (err) {
+      console.error('Failed to delete image:', err);
+    }
+  }
+
+  detailDeleteBtn.addEventListener('click', () => {
+    if (!activeItemId) return;
+    softDeleteItem(activeItemId, { confirm: true });
+  });
 
   function renderExtraThumbnails(item) {
     extraThumbnailsGrid.innerHTML = '';
@@ -347,7 +785,7 @@
         ];
         if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
         setUploadStatus('check_circle', parts.join(' \u00b7 '), 100, true);
-        loadItems();
+        refreshAll();
       } else {
         const msg = (result && result.error) || ('HTTP ' + xhr.status);
         setUploadStatus('error', 'Upload failed: ' + msg, 100, true);
@@ -429,5 +867,15 @@
 
   // ---- Init ----
   applyTheme(document.documentElement.classList.contains('dark'));
-  loadItems();
+  try {
+    const s = localStorage.getItem('promptgallery-sort');
+    if (['upload', 'created', 'size', 'images'].includes(s)) sortKey = s;
+    const d = localStorage.getItem('promptgallery-sort-dir');
+    if (d === 'asc' || d === 'desc') sortDir = d;
+    pinFavs = localStorage.getItem('promptgallery-pin-favs') === '1';
+  } catch (e) {}
+  sortSelect.value = sortKey;
+  updateSortDirBtn();
+  updatePinFavsBtn();
+  refreshAll();
 })();

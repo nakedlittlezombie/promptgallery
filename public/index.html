@@ -97,7 +97,67 @@
     </header>
 
     <!-- Main Workspace -->
-    <main class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg">
+    <div class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col md:flex-row gap-gutter-lg items-start">
+
+      <!-- Sidebar: library / galleries / trash navigation -->
+      <aside id="sidebar" class="w-full md:w-60 shrink-0 md:sticky md:top-24 flex flex-col gap-gutter-xs" aria-label="Galleries and trash">
+        <!-- COMPONENT: button-with-icon (Main library) -->
+        <button
+          id="nav-library-btn"
+          data-component-id="button-with-icon"
+          data-component-type="button"
+          data-component-variant="with-icon"
+          type="button"
+          class="nav-view-btn flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_library</span>
+          <span class="flex-1 text-left truncate" data-design-text-token="label-lg">Main library</span>
+          <span id="nav-library-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-xs px-gutter-sm pt-gutter-md pb-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">folder</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Galleries</span>
+        </div>
+
+        <div id="galleries-list" class="flex md:flex-col gap-gutter-xs overflow-x-auto md:overflow-x-visible pb-gutter-xs" aria-label="Gallery list">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <form id="new-gallery-form" class="flex items-center gap-gutter-xs mt-gutter-xs">
+          <input
+            id="new-gallery-input"
+            type="text"
+            maxlength="80"
+            placeholder="New gallery…"
+            aria-label="New gallery name"
+            class="min-w-0 flex-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm py-gutter-xs font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+          />
+          <button
+            type="submit"
+            aria-label="Create gallery"
+            title="Create gallery"
+            class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:border-light-primary dark:hover:border-dark-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+          </button>
+        </form>
+
+        <button
+          id="nav-trash-btn"
+          data-component-id="button-with-icon"
+          data-component-type="button"
+          data-component-variant="with-icon"
+          type="button"
+          class="nav-view-btn mt-gutter-md flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+          <span class="flex-1 text-left truncate" data-design-text-token="label-lg">Trash</span>
+          <span id="nav-trash-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0</span>
+        </button>
+      </aside>
+
+      <main class="flex-1 min-w-0 w-full">
 
       <!-- VIEW 1: GALLERY GRID -->
       <section id="gallery-view" aria-labelledby="gallery-heading">
@@ -106,11 +166,43 @@
             <h1 id="gallery-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
               Prompt archive
             </h1>
-            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+            <p id="gallery-subtitle" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
               Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.
             </p>
           </div>
-          <div class="flex items-center gap-gutter-sm shrink-0">
+          <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+            <label class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden">
+              <span class="material-symbols-outlined text-[16px] pl-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sort</span>
+              <span class="sr-only">Sort by</span>
+              <select
+                id="sort-select"
+                class="border-0 bg-transparent py-gutter-xs pr-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:ring-0"
+              >
+                <option value="upload">Upload date</option>
+                <option value="created">Created date</option>
+                <option value="size">Size</option>
+                <option value="images">Image count</option>
+              </select>
+            </label>
+            <button
+              id="sort-dir-btn"
+              type="button"
+              aria-label="Sort direction: descending"
+              title="Descending — newest / largest first"
+              class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            >
+              <span id="sort-dir-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+            </button>
+            <button
+              id="pin-favs-btn"
+              type="button"
+              class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              aria-pressed="false"
+              title="Keep favorite images at the top"
+            >
+              <span id="pin-favs-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              <span class="hidden sm:inline" data-design-text-token="label-sm">Pin favorites</span>
+            </button>
             <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
               0 items
             </span>
@@ -186,6 +278,43 @@
         </div>
       </section>
 
+      <!-- VIEW 1b: TRASH -->
+      <section id="trash-view" hidden aria-labelledby="trash-heading">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 id="trash-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
+              Trash
+            </h1>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Deleted images stay here until you restore them or empty the trash.
+            </p>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <span id="trash-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+              0 items
+            </span>
+            <button
+              id="empty-trash-btn"
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-error dark:text-dark-error font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-error dark:focus-visible:outline-dark-error"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_forever</span>
+              <span data-design-text-token="label-lg">Empty trash</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="trash-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <div id="trash-empty" hidden class="py-section text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[36px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">delete_outline</span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Trash is empty</p>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Images you delete will appear here.</p>
+        </div>
+      </section>
+
       <!-- VIEW 2: DETAIL VIEW -->
       <section id="detail-view" hidden aria-labelledby="detail-title">
         <!-- Contextual Back Header -->
@@ -211,6 +340,25 @@
                 —
               </span>
             </div>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <button
+              id="detail-fav-btn"
+              type="button"
+              class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              aria-pressed="false"
+            >
+              <span id="detail-fav-icon" class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              <span id="detail-fav-label" class="hidden sm:inline" data-design-text-token="label-lg">Favorite</span>
+            </button>
+            <button
+              id="detail-delete-btn"
+              type="button"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-error dark:text-dark-error font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+              <span class="hidden sm:inline" data-design-text-token="label-lg">Delete</span>
+            </button>
           </div>
         </div>
 
@@ -305,7 +453,8 @@
           </div>
         </div>
       </section>
-    </main>
+      </main>
+    </div>
 
     <!-- Floating Lightbox Modal: sdpromptreader Generation Details -->
     <!-- COMPONENT: modal-standard -->

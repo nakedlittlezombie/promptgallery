@@ -3,6 +3,7 @@
 const express = require('express');
 const multer = require('multer');
 const sharp = require('sharp');
+const exifr = require('exifr');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
@@ -84,6 +85,36 @@ function formatBytes(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+/**
+ * Creation date embedded in the image itself (EXIF DateTimeOriginal & co.).
+ * Returns an ISO string, or null when the file carries no usable date.
+ */
+async function readImageCreatedAt(buf) {
+  try {
+    const exif = await exifr.parse(buf, { translateKeys: false, mergeOutput: false, reviveValues: true });
+    if (!exif || typeof exif !== 'object') return null;
+    for (const key of ['DateTimeOriginal', 'CreateDate', 'ModifyDate', 'DateTime']) {
+      const v = exif[key];
+      const t = v instanceof Date ? v.getTime() : Date.parse(v);
+      if (Number.isFinite(t)) return new Date(t).toISOString();
+    }
+  } catch (_) { /* no readable EXIF block */ }
+  return null;
+}
+
+/** Remove every file an item owns: primary image, thumb, extras, extra thumbs. */
+async function removeItemFiles(item) {
+  const targets = [
+    path.join(ITEMS_DIR, item.id + (item.ext || '')),
+    path.join(THUMBS_DIR, item.id + (item.ext || '')),
+  ];
+  for (const x of item.extras || []) {
+    targets.push(path.join(EXTRAS_DIR, x.id + (x.ext || '')));
+    if (x.thumbUrl) targets.push(path.join(EXTRA_THUMBS_DIR, path.posix.basename(x.thumbUrl)));
+  }
+  for (const t of targets) await fsp.unlink(t).catch(() => {});
+}
+
 async function writeResized(buf, outPath, maxEdge, quality) {
   const resized = await sharp(buf)
     .rotate()
@@ -119,6 +150,7 @@ function publicExtra(extra) {
 }
 
 function publicItem(item, { withSdMeta = false } = {}) {
+  const extras = item.extras || [];
   return {
     id: item.id,
     imageName: item.imageName,
@@ -130,9 +162,14 @@ function publicItem(item, { withSdMeta = false } = {}) {
     bytes: item.bytes,
     bytesLabel: formatBytes(item.bytes),
     createdAt: item.createdAt,
+    fileCreatedAt: item.fileCreatedAt || null,
+    galleryId: item.galleryId || null,
+    favorite: !!item.favorite,
+    imageCount: 1 + extras.length,
+    deletedAt: item.deletedAt || null,
     thumbUrl: '/media/thumbs/' + item.id + item.ext,
     imageUrl: '/media/items/' + item.id + item.ext,
-    extras: item.extras.map((x) => {
+    extras: extras.map((x) => {
       const pub = publicExtra(x);
       if (withSdMeta) pub.sdMeta = x.sdMeta;
       return pub;
@@ -142,14 +179,16 @@ function publicItem(item, { withSdMeta = false } = {}) {
 
 const app = express();
 app.disable('x-powered-by');
+app.use(express.json());
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/media', express.static(MEDIA_DIR, { maxAge: '1h', index: false, fallthrough: false }));
 
-app.get('/api/health', (req, res) => res.json({ ok: true, items: store.data.items.length }));
+app.get('/api/health', (req, res) => res.json({ ok: true, items: store.data.items.filter((i) => !i.deletedAt).length }));
 
+/** Active (non-trashed) items; trashed ones live under /api/trash. */
 app.get('/api/items', (req, res) => {
-  res.json(store.data.items.map((item) => publicItem(item)));
+  res.json(store.data.items.filter((i) => !i.deletedAt).map((item) => publicItem(item)));
 });
 
 app.get('/api/items/:id', (req, res) => {
@@ -217,6 +256,10 @@ app.post('/api/upload', dirUpload, async (req, res) => {
         height: primary.height,
         bytes: primary.bytes,
         createdAt: new Date().toISOString(),
+        fileCreatedAt: await readImageCreatedAt(buf),
+        galleryId: null,
+        favorite: false,
+        deletedAt: null,
         extras: [],
       });
       result.imported++;
@@ -297,6 +340,97 @@ app.post('/api/items/:id/extras', extraUpload, async (req, res) => {
 
   await store.save();
   res.json({ created, errors });
+});
+
+// ---- Galleries ----
+
+app.get('/api/galleries', (req, res) => {
+  res.json(store.data.galleries);
+});
+
+app.post('/api/galleries', async (req, res) => {
+  const name = String((req.body && req.body.name) || '').trim();
+  if (!name) return res.status(400).json({ error: 'Gallery name is required' });
+  const gallery = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() };
+  store.data.galleries.push(gallery);
+  await store.save();
+  res.json(gallery);
+});
+
+/** Delete a gallery; its images return to the main library. */
+app.delete('/api/galleries/:id', async (req, res) => {
+  const idx = store.data.galleries.findIndex((g) => g.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Gallery not found' });
+  store.data.galleries.splice(idx, 1);
+  let moved = 0;
+  for (const item of store.data.items) {
+    if (item.galleryId === req.params.id) {
+      item.galleryId = null;
+      moved++;
+    }
+  }
+  await store.save();
+  res.json({ ok: true, moved });
+});
+
+/** Move an item into a gallery, or back to the main library with galleryId: null. */
+app.patch('/api/items/:id', async (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  const body = req.body || {};
+  if (!('galleryId' in body)) return res.status(400).json({ error: 'galleryId is required (null for the main library)' });
+  const { galleryId } = body;
+  if (galleryId !== null) {
+    if (typeof galleryId !== 'string' || !store.data.galleries.some((g) => g.id === galleryId)) {
+      return res.status(400).json({ error: 'Unknown gallery' });
+    }
+  }
+  item.galleryId = galleryId;
+  await store.save();
+  res.json(publicItem(item));
+});
+
+app.post('/api/items/:id/favorite', async (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  item.favorite = !!(req.body && req.body.favorite);
+  await store.save();
+  res.json(publicItem(item));
+});
+
+/** Soft-delete an item (and its extras stay attached) into the trash. */
+app.delete('/api/items/:id', async (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  if (!item.deletedAt) {
+    item.deletedAt = new Date().toISOString();
+    await store.save();
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/items/:id/restore', async (req, res) => {
+  const item = store.data.items.find((i) => i.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  item.deletedAt = null;
+  await store.save();
+  res.json(publicItem(item));
+});
+
+app.get('/api/trash', (req, res) => {
+  res.json(store.data.items.filter((i) => i.deletedAt).map((item) => publicItem(item)));
+});
+
+/** Permanently delete every trashed item, including its files on disk. */
+app.delete('/api/trash', async (req, res) => {
+  const doomed = store.data.items.filter((i) => i.deletedAt);
+  for (const item of doomed) {
+    await removeItemFiles(item);
+    const idx = store.data.items.indexOf(item);
+    if (idx !== -1) store.data.items.splice(idx, 1);
+  }
+  await store.save();
+  res.json({ deleted: doomed.length });
 });
 
 // eslint-disable-next-line no-unused-vars

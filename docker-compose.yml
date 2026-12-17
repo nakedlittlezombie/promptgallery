@@ -4,6 +4,7 @@
 services:
   promptgallery:
     image: nakedzombie/sdpromptlibrary:latest
+    container_name: sdpromptlibrary
     ports:
       # Configured via .env (see .env.example); defaults shown here.
       - "${HOST_PORT:-3000}:3000"
