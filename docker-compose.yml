@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose-dev.yml up -d --build
 services:
   promptgallery:
-    image: nakedzombie/sdpromptlibrary:latest
+    image: nakedzombie/promptlibrary:latest
     container_name: sdpromptlibrary
     ports:
       # Configured via .env (see .env.example); defaults shown here.
