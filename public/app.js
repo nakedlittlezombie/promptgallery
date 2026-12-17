@@ -33,6 +33,7 @@
   const uploadProgressTrack = $('upload-progress-track');
   const uploadProgressFill = $('upload-progress-fill');
   const uploadProgressFillServer = $('upload-progress-fill-server');
+  const uploadQueueList = $('upload-queue-list');
   const dismissStatusBtn = $('dismiss-status-btn');
   const dirConfirmModal = $('dir-confirm-modal');
   const dirConfirmTitle = $('dir-confirm-title');
@@ -1577,20 +1578,44 @@
   let uploadInFlight = false;
   const uploadQueue = [];
 
+  /** Redraw the queued-task rows shown below the running task in the banner. */
+  function renderUploadQueue() {
+    uploadQueueList.textContent = '';
+    uploadQueueList.hidden = uploadQueue.length === 0;
+    if (!uploadQueue.length) return;
+    const head = document.createElement('span');
+    head.className = 'font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    head.textContent = 'Queued';
+    uploadQueueList.appendChild(head);
+    for (const item of uploadQueue) {
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-gutter-xs min-w-0';
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = 'hourglass_empty';
+      const text = document.createElement('span');
+      text.className = 'truncate font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+      text.textContent = item.label;
+      text.title = item.label;
+      row.append(icon, text);
+      uploadQueueList.appendChild(row);
+    }
+  }
+
   /** Start the next queued upload, or release the slot when none remain. */
   function runNextUpload() {
     const next = uploadQueue.shift();
-    if (!next) {
-      uploadInFlight = false;
-      return;
-    }
-    uploadInFlight = true;
-    next();
+    if (next) uploadInFlight = true;
+    else uploadInFlight = false;
+    renderUploadQueue();
+    if (next) next.job();
   }
 
-  function startUpload(job) {
+  function startUpload(job, label) {
     if (uploadInFlight) {
-      uploadQueue.push(job);
+      uploadQueue.push({ job, label: label || 'Upload' });
+      renderUploadQueue();
       showToast('Upload queued \u2014 it starts when the current upload finishes', 'info');
       return;
     }
@@ -1605,7 +1630,12 @@
    * passes nothing and uses the destination remembered in localStorage.
    */
   function uploadDirectory(entries, destOverride) {
-    startUpload(() => runDirectoryUpload(entries, destOverride));
+    let label = 'Upload ' + entries.length + ' file' + (entries.length === 1 ? '' : 's');
+    if (destOverride && destOverride.mode === 'gallery') {
+      const g = galleries.find((x) => x.id === destOverride.galleryId);
+      if (g) label += ' \u2192 ' + g.name;
+    }
+    startUpload(() => runDirectoryUpload(entries, destOverride), label);
   }
 
   function runDirectoryUpload(entries, destOverride) {
@@ -1793,7 +1823,10 @@
    * `entries`: [{ file, relPath }] from the directory picker.
    */
   function uploadGenerated(entries) {
-    startUpload(() => runGeneratedUpload(entries));
+    startUpload(
+      () => runGeneratedUpload(entries),
+      'Upload ' + entries.length + ' generated image' + (entries.length === 1 ? '' : 's')
+    );
   }
 
   function runGeneratedUpload(entries) {
