@@ -963,6 +963,7 @@ async function pollComfyHistory(base, promptId) {
  */
 function comfyWorkflowParams(graph) {
   const out = { model: '', sampler: '', steps: '', cfg: '', seed: '', size: '' };
+  let unetModel = '';
   for (const id of Object.keys(graph || {})) {
     const node = graph[id];
     if (!node || typeof node.class_type !== 'string') continue;
@@ -970,6 +971,11 @@ function comfyWorkflowParams(graph) {
     const ct = node.class_type;
     if (/checkpointloader/i.test(ct) && inputs.ckpt_name != null && !out.model) {
       out.model = String(inputs.ckpt_name);
+    }
+    // Split-checkpoint graphs (UNETLoader + CLIPLoader + VAELoader) carry no
+    // CheckpointLoaderSimple node; remember the UNet as a fallback model.
+    if (!out.model && /unetloader/i.test(ct) && inputs.unet_name != null && !unetModel) {
+      unetModel = String(inputs.unet_name);
     }
     if (/sampler/i.test(ct)) {
       if (inputs.sampler_name != null && !out.sampler) out.sampler = String(inputs.sampler_name);
@@ -981,6 +987,7 @@ function comfyWorkflowParams(graph) {
       out.size = inputs.width + 'x' + inputs.height;
     }
   }
+  if (!out.model) out.model = unetModel;
   return out;
 }
 
@@ -1172,14 +1179,21 @@ app.delete('/api/comfyui/workflows/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-/** First checkpoint-loader node's model input (e.g. CheckpointLoaderSimple.ckpt_name). */
+/**
+ * First loader node carrying a model-name input, e.g.
+ * CheckpointLoaderSimple.ckpt_name. Checkpoints win over UNet loaders:
+ * split-checkpoint graphs (UNETLoader + CLIPLoader + VAELoader) have no
+ * CheckpointLoaderSimple node, so their model lives in unet_name.
+ */
 function findModelField(graph) {
-  for (const id of Object.keys(graph || {})) {
-    const node = graph[id];
-    if (!node || typeof node.class_type !== 'string' || !/checkpointloader/i.test(node.class_type)) continue;
-    const inputs = node.inputs || {};
-    for (const key of Object.keys(inputs)) {
-      if (typeof inputs[key] === 'string' && /name$/i.test(key)) return { nodeId: id, field: key };
+  const entries = Object.entries(graph || {});
+  for (const loader of [/checkpointloader/i, /unetloader/i]) {
+    for (const [id, node] of entries) {
+      if (!node || typeof node.class_type !== 'string' || !loader.test(node.class_type)) continue;
+      const inputs = node.inputs || {};
+      for (const key of Object.keys(inputs)) {
+        if (typeof inputs[key] === 'string' && /name$/i.test(key)) return { nodeId: id, field: key };
+      }
     }
   }
   return null;
@@ -1217,7 +1231,7 @@ app.post('/api/comfyui/workflows/:id/model', async (req, res) => {
     return res.status(404).json({ error: 'Workflow file is missing — upload it again' });
   }
   const found = findModelField(graph);
-  if (!found) return res.status(400).json({ error: 'This workflow has no checkpoint field to edit' });
+  if (!found) return res.status(400).json({ error: 'This workflow has no model field to edit' });
   graph[found.nodeId].inputs[found.field] = value;
   try {
     await fsp.writeFile(path.join(COMFY_DIR, wf.id + '.json'), JSON.stringify(graph, null, 2));

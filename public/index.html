@@ -15,7 +15,7 @@
       }
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/app.css?v=4">
+  <link rel="stylesheet" href="/app.css?v=5">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
 </head>
@@ -360,7 +360,7 @@
           type="button"
           class="nav-view-btn mt-gutter-xs flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
         >
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+          <img src="icons/comfy.png" alt="" aria-hidden="true" class="w-[18px] h-[18px] shrink-0 object-contain" />
           <span class="flex-1 text-left truncate" data-design-text-token="label-lg">ComfyUI</span>
         </button>
       </aside>
@@ -374,8 +374,8 @@
             Prompt archive
           </h1>
         </div>
-        <!-- Gallery controls float below the sticky top bar while scrolling; no background of their own -->
-        <div class="sticky top-16 z-20 flex flex-wrap items-center gap-gutter-sm pb-gutter-md" role="toolbar" aria-label="Gallery controls">
+        <!-- Gallery controls pin to the top right with a small gap under the sticky top bar; no background of their own -->
+        <div class="sticky top-[4.5rem] z-20 flex flex-wrap items-center justify-end gap-gutter-sm pb-gutter-md" role="toolbar" aria-label="Gallery controls">
           <label class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden">
             <span class="material-symbols-outlined text-[16px] pl-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sort</span>
             <span class="sr-only">Sort by</span>
@@ -603,7 +603,7 @@
                 <span class="material-symbols-outlined text-[16px] shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">memory</span>
                 <span id="comfy-model-workflow-name" class="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-sm"></span>
               </div>
-              <p id="comfy-model-hint" hidden class="m-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">This workflow has no checkpoint/model field.</p>
+              <p id="comfy-model-hint" hidden class="m-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">This workflow has no model field to edit.</p>
               <div id="comfy-model-fields" class="flex flex-col gap-gutter-sm">
                 <label class="flex flex-col gap-gutter-xs">
                   <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Model type</span>
@@ -691,6 +691,17 @@
             </div>
           </div>
           <div class="flex items-center gap-gutter-sm shrink-0">
+            <!-- COMPONENT: generate-detail (ComfyUI, visible when a workflow is loaded and the server is reachable) -->
+            <button
+              id="detail-generate-btn"
+              type="button"
+              hidden
+              title="Send this image's prompt to ComfyUI and import the result as a generated image"
+              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm shrink-0 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
+              <span data-design-text-token="label-sm">Generate</span>
+            </button>
             <button
               id="detail-fav-btn"
               type="button"
@@ -727,17 +738,6 @@
               <span id="detail-dimensions" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
                 —
               </span>
-              <!-- COMPONENT: generate-detail (ComfyUI, visible when a workflow is loaded and the server is reachable) -->
-              <button
-                id="detail-generate-btn"
-                type="button"
-                hidden
-                title="Send this image's prompt to ComfyUI and import the result as a generated image"
-                class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs shrink-0 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-              >
-                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
-                <span data-design-text-token="label-sm">Generate</span>
-              </button>
               <span id="detail-filesize" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
                 —
               </span>
@@ -1061,6 +1061,7 @@
           <span id="gen-status-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
         </span>
         <span id="gen-status-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-snug pt-1" data-design-text-token="title-md">Generating</span>
+        <span id="gen-status-counter" hidden class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-snug pt-1 tabular-nums" data-design-text-token="title-md"></span>
       </div>
       <div class="flex items-center gap-gutter-sm shrink-0 pt-1">
         <span id="gen-progress-percent" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="mono-sm">0%</span>
@@ -1369,6 +1370,6 @@
     </footer>
   </dialog>
 
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>

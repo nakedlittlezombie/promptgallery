@@ -22,6 +22,17 @@
   display: none !important;
 }
 
+/* Native <option> popups: Chrome paints the dropdown from each option's own
+   colors, so the transparent/themed selects render light-on-light in dark
+   mode without explicit surfaces here. */
+select option {
+  @apply bg-light-surface-container-lowest text-light-on-surface;
+}
+
+.dark select option {
+  @apply bg-dark-surface-container-lowest text-dark-on-surface;
+}
+
 dialog::backdrop {
   background: rgba(12, 14, 18, 0.72);
 }

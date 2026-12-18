@@ -190,6 +190,7 @@
   const genStatusBanner = $('gen-status-banner');
   const genStatusIcon = $('gen-status-icon');
   const genStatusTitle = $('gen-status-title');
+  const genStatusCounter = $('gen-status-counter');
   const genStatusText = $('gen-status-text');
   const genProgressPercent = $('gen-progress-percent');
   const genProgressTrack = $('gen-progress-track');
@@ -222,7 +223,7 @@
   let comfyWorkflows = [];
   let comfyActiveWorkflowId = null;
   let comfySelectedWorkflowId = null; // row whose model is shown in the editor
-  const COMFY_MODEL_NO_FIELD_HINT = 'This workflow has no checkpoint/model field.';
+  const COMFY_MODEL_NO_FIELD_HINT = 'This workflow has no model field to edit.';
   const comfyUnreported = new Set(); // job ids whose outcome the user has not been told about yet
   const comfyApplied = new Set();   // done-job ids whose extras were already pulled into the UI
   let comfyPollTimer = null;
@@ -2565,13 +2566,18 @@
     genStatusIcon.textContent = allDone ? (failed ? 'error' : 'check_circle') : 'sync';
     genStatusIcon.classList.toggle('animate-spin', !allDone);
     genStatusTitle.textContent = 'Generating';
+    // Batch counter rides right after the title at the title's weight and size.
+    if (running) {
+      genStatusCounter.textContent = (finished + 1) + '/' + total;
+      genStatusCounter.hidden = false;
+    } else {
+      genStatusCounter.hidden = true;
+    }
     let message;
     let messageHtml = null;
     if (running) {
-      const position = (finished + 1) + '/' + total;
-      message = 'Generating ' + running.itemName + ' ' + position;
-      messageHtml = 'Generating ' + escapeHtml(running.itemName) +
-        ' <strong class="font-bold">' + escapeHtml(position) + '</strong>';
+      message = 'Generating ' + running.itemName;
+      messageHtml = 'Generating ' + escapeHtml(running.itemName);
     } else if (allDone) {
       message = done + ' of ' + total + ' generation' + (total === 1 ? '' : 's') + ' complete' +
         (failed ? ' \u00b7 ' + failed + ' failed' : '');
