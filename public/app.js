@@ -15,7 +15,6 @@
   const galleryEmptyTitle = $('gallery-empty-title');
   const galleryEmptyText = $('gallery-empty-text');
   const galleryHeading = $('gallery-heading');
-  const gallerySubtitle = $('gallery-subtitle');
   const galleryCountBadge = $('gallery-count-badge');
   const searchInput = $('search-input-01');
   const searchForm = $('gallery-search-form');
@@ -40,14 +39,22 @@
   const dirConfirmCount = $('dir-confirm-count');
   const dirConfirmCancelBtn = $('dir-confirm-cancel-btn');
   const dirConfirmUploadBtn = $('dir-confirm-upload-btn');
+  const appConfirmModal = $('app-confirm-modal');
+  const appConfirmTitle = $('app-confirm-title');
+  const appConfirmMessage = $('app-confirm-message');
+  const appConfirmNote = $('app-confirm-note');
+  const appConfirmCancelBtn = $('app-confirm-cancel-btn');
+  const appConfirmOkBtn = $('app-confirm-ok-btn');
   const toastEl = $('toast');
   const toastIcon = $('toast-icon');
   const toastText = $('toast-text');
   const miniPreview = $('mini-hover-preview');
   const miniPreviewImg = $('mini-hover-preview-img');
   const brandHomeBtn = $('brand-home-btn');
-  const themeToggleBtn = $('theme-toggle-btn');
-  const themeToggleIcon = $('theme-toggle-icon');
+  const themeSelectorWrap = $('theme-selector-wrap');
+  const themeSelectorBtn = $('theme-selector-btn');
+  const themeMenu = $('theme-menu');
+  const themeActiveLabel = $('theme-active-label');
   const logoutBtn = $('logout-btn');
 
   const selectModeBtn = $('select-mode-btn');
@@ -163,6 +170,13 @@
   const comfyWorkflowFilename = $('comfy-workflow-filename');
   const comfyWorkflowUploadBtn = $('comfy-workflow-upload-btn');
   const comfyWorkflowList = $('comfy-workflow-list');
+  const comfyModelEditor = $('comfy-model-editor');
+  const comfyModelWorkflowName = $('comfy-model-workflow-name');
+  const comfyModelHint = $('comfy-model-hint');
+  const comfyModelFields = $('comfy-model-fields');
+  const comfyModelField = $('comfy-model-field');
+  const comfyModelValue = $('comfy-model-value');
+  const comfyModelSaveBtn = $('comfy-model-save-btn');
   const comfyActiveWorkflowEl = $('comfy-active-workflow');
   const detailGenerateBtn = $('detail-generate-btn');
   const selectGenerateBtn = $('select-generate-btn');
@@ -207,6 +221,8 @@
   let comfyState = { url: '', connected: false, error: null, info: null, workflow: null };
   let comfyWorkflows = [];
   let comfyActiveWorkflowId = null;
+  let comfySelectedWorkflowId = null; // row whose model is shown in the editor
+  const COMFY_MODEL_NO_FIELD_HINT = 'This workflow has no checkpoint/model field.';
   const comfyUnreported = new Set(); // job ids whose outcome the user has not been told about yet
   const comfyApplied = new Set();   // done-job ids whose extras were already pulled into the UI
   let comfyPollTimer = null;
@@ -221,14 +237,127 @@
       .replace(/"/g, '&quot;');
   }
 
-  // ---- Theme (persisted, pre-applied in <head> to avoid flash) ----
-  function applyTheme(isDark) {
-    document.documentElement.classList.toggle('dark', isDark);
-    themeToggleIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
-    try { localStorage.setItem('promptgallery-theme', isDark ? 'dark' : 'light'); } catch (e) {}
+  // ---- Theme selector (persisted, pre-applied in <head> to avoid flash) ----
+  // Four light + four dark themes. The two defaults need no overrides; the
+  // others retint the design-token utility classes through an injected
+  // stylesheet so the whole UI follows the palette.
+  const THEMES = {
+    'archival-emerald': { id: 'archival-emerald', name: 'Archival Emerald', isDark: false, isDefault: true },
+    'warm-studio': {
+      id: 'warm-studio', name: 'Warm Studio Paper', isDark: false, isDefault: false,
+      surface: '#FAF8F5', containerLowest: '#FFFFFF', containerLow: '#F3EFE8', container: '#E7E1D6',
+      onSurface: '#1C1917', onSurfaceVariant: '#57534E', primary: '#C2410C', onPrimary: '#FFFFFF', outlineVariant: '#D6CFC2'
+    },
+    'nordic-mist': {
+      id: 'nordic-mist', name: 'Nordic Mist', isDark: false, isDefault: false,
+      surface: '#F4F7F9', containerLowest: '#FFFFFF', containerLow: '#EBF0F4', container: '#DCE4EC',
+      onSurface: '#0F172A', onSurfaceVariant: '#475569', primary: '#1D4ED8', onPrimary: '#FFFFFF', outlineVariant: '#CBD5E1'
+    },
+    'rosewood-gallery': {
+      id: 'rosewood-gallery', name: 'Rosewood Gallery', isDark: false, isDefault: false,
+      surface: '#FDF8F8', containerLowest: '#FFFFFF', containerLow: '#F6ECEE', container: '#ECDCE0',
+      onSurface: '#261619', onSurfaceVariant: '#63484E', primary: '#9F1239', onPrimary: '#FFFFFF', outlineVariant: '#DFC7CC'
+    },
+    'obsidian-mint': { id: 'obsidian-mint', name: 'Obsidian Mint', isDark: true, isDefault: true },
+    'espresso-amber': {
+      id: 'espresso-amber', name: 'Espresso Amber', isDark: true, isDefault: false,
+      surface: '#161210', containerLowest: '#100D0B', containerLow: '#1F1A17', container: '#29221E',
+      onSurface: '#F5EFEA', onSurfaceVariant: '#B8ACA4', primary: '#F59E0B', onPrimary: '#291700', outlineVariant: '#3B312B'
+    },
+    'midnight-cobalt': {
+      id: 'midnight-cobalt', name: 'Midnight Cobalt', isDark: true, isDefault: false,
+      surface: '#0E131F', containerLowest: '#090D16', containerLow: '#141B2D', container: '#1C253B',
+      onSurface: '#EEF2FF', onSurfaceVariant: '#94A3B8', primary: '#60A5FA', onPrimary: '#092247', outlineVariant: '#283552'
+    },
+    'forest-slate': {
+      id: 'forest-slate', name: 'Forest Slate', isDark: true, isDefault: false,
+      surface: '#0F1714', containerLowest: '#0A100E', containerLow: '#16211D', container: '#1E2C27',
+      onSurface: '#ECFDF5', onSurfaceVariant: '#99B3A8', primary: '#34D399', onPrimary: '#022C22', outlineVariant: '#2B3E37'
+    }
+  };
+
+  function buildThemeCss(theme) {
+    if (theme.isDefault) return '';
+    const p = theme.isDark ? '.dark .dark\\:' : '.';
+    const hp = theme.isDark ? '.dark .dark\\:hover\\:' : '.hover\\:';
+    return [
+      (theme.isDark ? 'html.dark body' : 'body') + ' { background-color: ' + theme.surface + ' !important; color: ' + theme.onSurface + ' !important; }',
+      p + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-surface { background-color: ' + theme.surface + ' !important; }',
+      p + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-surface-container-lowest { background-color: ' + theme.containerLowest + ' !important; }',
+      p + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-surface-container-low { background-color: ' + theme.containerLow + ' !important; }',
+      p + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-surface-container { background-color: ' + theme.container + ' !important; }',
+      p + 'text-' + (theme.isDark ? 'dark' : 'light') + '-on-surface { color: ' + theme.onSurface + ' !important; }',
+      p + 'text-' + (theme.isDark ? 'dark' : 'light') + '-on-surface-variant { color: ' + theme.onSurfaceVariant + ' !important; }',
+      p + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-primary { background-color: ' + theme.primary + ' !important; }',
+      p + 'text-' + (theme.isDark ? 'dark' : 'light') + '-primary { color: ' + theme.primary + ' !important; }',
+      p + 'text-' + (theme.isDark ? 'dark' : 'light') + '-on-primary { color: ' + theme.onPrimary + ' !important; }',
+      p + 'border-' + (theme.isDark ? 'dark' : 'light') + '-outline-variant { border-color: ' + theme.outlineVariant + ' !important; }',
+      p + 'border-' + (theme.isDark ? 'dark' : 'light') + '-primary { border-color: ' + theme.primary + ' !important; }',
+      hp + 'border-' + (theme.isDark ? 'dark' : 'light') + '-primary:hover { border-color: ' + theme.primary + ' !important; }',
+      hp + 'bg-' + (theme.isDark ? 'dark' : 'light') + '-surface-container' + (theme.isDark ? '' : '-low') + ':hover { background-color: ' + (theme.isDark ? theme.container : theme.containerLow) + ' !important; }'
+    ].join('\n');
   }
-  themeToggleBtn.addEventListener('click', () => {
-    applyTheme(!document.documentElement.classList.contains('dark'));
+
+  function applyThemeById(themeId) {
+    const theme = THEMES[themeId] || THEMES['archival-emerald'];
+    document.documentElement.classList.toggle('dark', theme.isDark);
+    if (themeActiveLabel) themeActiveLabel.textContent = theme.name;
+
+    let styleEl = document.getElementById('pg-theme-style');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'pg-theme-style';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = buildThemeCss(theme);
+
+    themeMenu.querySelectorAll('[data-theme-id]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-theme-id') === theme.id;
+      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+      const checkIcon = btn.querySelector('.theme-check-icon');
+      if (checkIcon) checkIcon.classList.toggle('hidden', !isMatch);
+    });
+
+    try {
+      localStorage.setItem('promptgallery-theme-id', theme.id);
+    } catch (e) { /* storage unavailable */ }
+  }
+
+  function closeThemeMenu() {
+    themeMenu.classList.add('hidden');
+    themeSelectorBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  // Restore the saved theme, migrating the old dark/light preference.
+  (function restoreTheme() {
+    let savedId = null;
+    try {
+      savedId = localStorage.getItem('promptgallery-theme-id');
+      if (!savedId && localStorage.getItem('promptgallery-theme') === 'dark') savedId = 'obsidian-mint';
+    } catch (e) { /* storage unavailable — keep whatever <head> painted */ }
+    applyThemeById(savedId && THEMES[savedId] ? savedId : 'archival-emerald');
+  })();
+
+  themeSelectorBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = !themeMenu.classList.contains('hidden');
+    themeMenu.classList.toggle('hidden', isOpen);
+    themeSelectorBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+  });
+
+  themeMenu.querySelectorAll('[data-theme-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyThemeById(btn.getAttribute('data-theme-id'));
+      closeThemeMenu();
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (themeSelectorWrap && !themeSelectorWrap.contains(e.target)) closeThemeMenu();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeThemeMenu();
   });
 
   // ---- Data loading ----
@@ -602,7 +731,7 @@
   selectDeleteBtn.addEventListener('click', async () => {
     const ids = Array.from(selectedIds);
     if (!ids.length) return;
-    if (!window.confirm('Move ' + ids.length + ' image' + (ids.length === 1 ? '' : 's') + ' to the Trash?')) return;
+    if (!(await askConfirm('Move ' + ids.length + ' image' + (ids.length === 1 ? '' : 's') + ' to the Trash?', { title: 'Move to Trash' }))) return;
     let failed = 0;
     for (const id of ids) {
       try {
@@ -746,10 +875,10 @@
     const g = galleries.find((x) => x.id === id);
     if (!g) return;
     const inside = items.filter((i) => i.galleryId === id).length;
-    const msg = inside
-      ? 'Delete gallery "' + g.name + '"? Its ' + inside + ' image' + (inside === 1 ? '' : 's') + ' will return to the main library.'
-      : 'Delete gallery "' + g.name + '"?';
-    if (!window.confirm(msg)) return;
+    if (!(await askConfirm('Delete gallery "' + g.name + '"?', {
+      title: 'Delete gallery',
+      note: inside ? 'Its ' + inside + ' image' + (inside === 1 ? '' : 's') + ' will return to the main library.' : '',
+    }))) return;
     try {
       const res = await fetch(libUrl('/api/galleries/' + encodeURIComponent(id)), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -770,13 +899,10 @@
     if (view.type === 'gallery') {
       const g = galleries.find((x) => x.id === view.id);
       galleryHeading.textContent = g ? g.name : 'Gallery';
-      gallerySubtitle.textContent = 'Images in this gallery are hidden from the main library. Drag a card onto "Main library" to move it back.';
     } else if (section === 'civiai') {
       galleryHeading.textContent = 'Prompt archive';
-      gallerySubtitle.textContent = 'Select a directory of generated images with embedded SD prompts to import them, or click any card to inspect prompts and extra images.';
     } else {
       galleryHeading.textContent = 'Caption archive';
-      gallerySubtitle.textContent = 'Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.';
     }
   }
 
@@ -891,7 +1017,7 @@
   emptyTrashBtn.addEventListener('click', async () => {
     if (trashItems.length === 0) return;
     const n = trashItems.length;
-    if (!window.confirm('Permanently delete ' + n + ' image' + (n === 1 ? '' : 's') + '? This cannot be undone.')) return;
+    if (!(await askConfirm('Permanently delete ' + n + ' image' + (n === 1 ? '' : 's') + '?', { title: 'Empty trash', note: 'This cannot be undone.' }))) return;
     try {
       const res = await fetch(libUrl('/api/trash'), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1030,7 +1156,7 @@
   async function softDeleteItem(id, opts) {
     const item = items.find((x) => x.id === id);
     const name = item ? item.imageName : 'this image';
-    if (opts.confirm !== false && !window.confirm('Delete ' + name + ' and its extra images? It will move to the Trash.')) return;
+    if (opts.confirm !== false && !(await askConfirm('Delete ' + name + ' and its extra images?', { title: 'Delete image', note: 'It will move to the Trash.' }))) return;
     try {
       const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id)), { method: 'DELETE' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1083,7 +1209,7 @@
   }
 
   async function removeExtra(item, extra) {
-    if (!window.confirm('Remove "' + extra.name + '" from this item? The image file is deleted.')) return;
+    if (!(await askConfirm('Remove "' + extra.name + '" from this item?', { title: 'Remove extra image', note: 'The image file is deleted.' }))) return;
     try {
       const res = await fetch(
         libUrl('/api/items/' + encodeURIComponent(item.id) + '/extras/' + encodeURIComponent(extra.id)),
@@ -1435,6 +1561,49 @@
     closeDirConfirmModal();
     if (action) action();
   });
+
+  // ---- Generic in-app confirm (replaces every window.confirm call) ----
+  let appConfirmResolve = null;
+
+  function finishAppConfirm(result) {
+    const resolve = appConfirmResolve;
+    appConfirmResolve = null;
+    appConfirmModal.removeEventListener('click', onAppConfirmBackdrop);
+    appConfirmModal.removeEventListener('close', onAppConfirmClose);
+    appConfirmOkBtn.removeEventListener('click', onAppConfirmOk);
+    appConfirmCancelBtn.removeEventListener('click', onAppConfirmCancel);
+    if (typeof appConfirmModal.close === 'function') appConfirmModal.close();
+    else appConfirmModal.removeAttribute('open');
+    if (resolve) resolve(result);
+  }
+
+  function onAppConfirmBackdrop(e) {
+    if (e.target === appConfirmModal) finishAppConfirm(false);
+  }
+  function onAppConfirmClose() { finishAppConfirm(false); } // Esc or programmatic close
+  function onAppConfirmOk() { finishAppConfirm(true); }
+  function onAppConfirmCancel() { finishAppConfirm(false); }
+
+  function askConfirm(message, opts) {
+    opts = opts || {};
+    appConfirmTitle.textContent = opts.title || 'Are you sure?';
+    appConfirmMessage.textContent = message;
+    if (opts.note) {
+      appConfirmNote.textContent = opts.note;
+      appConfirmNote.hidden = false;
+    } else {
+      appConfirmNote.hidden = true;
+    }
+    appConfirmOkBtn.textContent = opts.confirmLabel || 'Confirm';
+    appConfirmModal.addEventListener('click', onAppConfirmBackdrop);
+    appConfirmModal.addEventListener('close', onAppConfirmClose);
+    appConfirmOkBtn.addEventListener('click', onAppConfirmOk);
+    appConfirmCancelBtn.addEventListener('click', onAppConfirmCancel);
+    if (typeof appConfirmModal.showModal === 'function') appConfirmModal.showModal();
+    else appConfirmModal.setAttribute('open', '');
+    appConfirmOkBtn.focus();
+    return new Promise((resolve) => { appConfirmResolve = resolve; });
+  }
 
   async function collectDirectoryEntries(dirHandle) {
     const out = [];
@@ -1881,6 +2050,7 @@
             'Filed ' + filed + ' generated image' + (filed === 1 ? '' : 's') + ' as child' + (filed === 1 ? '' : 'ren'),
           ];
           if (result.ignored && result.ignored.length) parts.push(result.ignored.length + ' ignored (no SD prompt)');
+          if (result.skipped && result.skipped.length) parts.push(result.skipped.length + ' already attached');
           if (result.unmatched && result.unmatched.length) parts.push(result.unmatched.length + ' no match');
           if (result.errors && result.errors.length) parts.push(result.errors.length + ' failed');
           const msg = parts.join(' \u00b7 ');
@@ -1889,12 +2059,13 @@
             title: 'Upload results',
             summary: filed + ' image' + (filed === 1 ? '' : 's') + ' imported to gallery',
             countLabel: 'Images processed',
-            count: filed + (result.ignored || []).length + (result.unmatched || []).length + (result.errors || []).length,
+            count: filed + (result.ignored || []).length + (result.skipped || []).length + (result.unmatched || []).length + (result.errors || []).length,
             matchedLabel: 'Details matched',
             matched: filed,
             rows: [
               ...(result.filed || []).map((f) => ({ thumb: f.thumbUrl || null, icon: 'check_circle', kind: 'ok', text: f.file, detail: '\u2192 ' + f.parent + ' (' + Math.round(f.similarity * 100) + '%)' })),
               ...(result.ignored || []).map((i) => ({ icon: 'block', kind: 'skip', text: i.file, detail: i.reason })),
+              ...(result.skipped || []).map((s) => ({ icon: 'block', kind: 'skip', text: s.file, detail: s.reason })),
               ...(result.unmatched || []).map((u) => ({ icon: 'help', kind: 'skip', text: u.file, detail: 'best ' + u.best })),
               ...(result.errors || []).map((e) => ({ icon: 'error', kind: 'error', text: e.file, detail: e.error })),
             ],
@@ -2003,7 +2174,6 @@
   brandHomeBtn.addEventListener('click', () => setView('library'));
 
   // ---- Init ----
-  applyTheme(document.documentElement.classList.contains('dark'));
   try {
     const s = localStorage.getItem('promptgallery-sort');
     if (['upload', 'created', 'size', 'images'].includes(s)) sortKey = s;
@@ -2127,11 +2297,86 @@
       const data = await res.json();
       comfyWorkflows = data.workflows || [];
       comfyActiveWorkflowId = data.activeWorkflowId || null;
+      if (comfySelectedWorkflowId && !comfyWorkflows.some((w) => w.id === comfySelectedWorkflowId)) {
+        comfySelectedWorkflowId = null;
+        comfyModelEditor.hidden = true;
+      }
       renderComfyWorkflows();
     } catch (err) {
       console.error('Failed to load workflows:', err);
     }
   }
+
+  function applyComfyRowSelection(li, selected) {
+    li.classList.toggle('border-light-primary', selected);
+    li.classList.toggle('dark:border-dark-primary', selected);
+    li.classList.toggle('border-light-outline-variant', !selected);
+    li.classList.toggle('dark:border-dark-outline-variant', !selected);
+  }
+
+  function markSelectedComfyWorkflow() {
+    for (const li of comfyWorkflowList.children) {
+      applyComfyRowSelection(li, li.dataset.workflowId === comfySelectedWorkflowId);
+    }
+  }
+
+  async function selectComfyWorkflow(wf) {
+    if (comfySelectedWorkflowId === wf.id) return;
+    comfySelectedWorkflowId = wf.id;
+    markSelectedComfyWorkflow();
+    comfyModelWorkflowName.textContent = wf.name;
+    comfyModelEditor.hidden = false;
+    comfyModelHint.textContent = COMFY_MODEL_NO_FIELD_HINT;
+    comfyModelHint.hidden = true;
+    comfyModelFields.hidden = true;
+    comfyModelValue.value = '';
+    comfyModelSaveBtn.disabled = true;
+    try {
+      const res = await fetch('/api/comfyui/workflows/' + encodeURIComponent(wf.id) + '/model');
+      const data = await res.json().catch(() => ({}));
+      if (comfySelectedWorkflowId !== wf.id) return; // user picked another row meanwhile
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      if (!data.field) {
+        comfyModelHint.hidden = false;
+        return;
+      }
+      comfyModelField.value = data.field;
+      comfyModelValue.value = data.value || '';
+      comfyModelFields.hidden = false;
+      comfyModelSaveBtn.disabled = false;
+    } catch (err) {
+      if (comfySelectedWorkflowId !== wf.id) return;
+      comfyModelHint.textContent = err.message;
+      comfyModelHint.hidden = false;
+    }
+  }
+
+  comfyModelSaveBtn.addEventListener('click', async () => {
+    const id = comfySelectedWorkflowId;
+    if (!id) return;
+    const value = comfyModelValue.value.trim();
+    if (!value) {
+      showToast('Enter a model name', 'error');
+      comfyModelValue.focus();
+      return;
+    }
+    comfyModelSaveBtn.disabled = true;
+    try {
+      const res = await fetch('/api/comfyui/workflows/' + encodeURIComponent(id) + '/model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+      comfyModelValue.value = data.value || value;
+      showToast('Model saved \u2014 load the workflow to use it', 'success');
+    } catch (err) {
+      showToast('Could not save model: ' + err.message, 'error');
+    } finally {
+      comfyModelSaveBtn.disabled = false;
+    }
+  });
 
   function renderComfyWorkflows() {
     comfyWorkflowList.innerHTML = '';
@@ -2145,7 +2390,10 @@
     for (const wf of comfyWorkflows) {
       const active = wf.id === comfyActiveWorkflowId;
       const li = document.createElement('li');
-      li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface';
+      li.className = 'flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border cursor-pointer bg-light-surface dark:bg-dark-surface';
+      li.dataset.workflowId = wf.id;
+      applyComfyRowSelection(li, wf.id === comfySelectedWorkflowId);
+      li.addEventListener('click', () => selectComfyWorkflow(wf));
 
       const icon = document.createElement('span');
       icon.className = 'material-symbols-outlined text-[16px] shrink-0 ' + (active ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant');
@@ -2168,7 +2416,7 @@
         load.type = 'button';
         load.className = 'shrink-0 px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container';
         load.textContent = 'Load';
-        load.addEventListener('click', () => loadComfyWorkflow(wf));
+        load.addEventListener('click', (e) => { e.stopPropagation(); loadComfyWorkflow(wf); });
         li.appendChild(load);
       }
 
@@ -2182,7 +2430,7 @@
       delIcon.setAttribute('aria-hidden', 'true');
       delIcon.textContent = 'delete';
       del.appendChild(delIcon);
-      del.addEventListener('click', () => deleteComfyWorkflow(wf));
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteComfyWorkflow(wf); });
       li.appendChild(del);
 
       comfyWorkflowList.appendChild(li);
@@ -2205,7 +2453,7 @@
   }
 
   async function deleteComfyWorkflow(wf) {
-    if (!window.confirm('Delete workflow "' + wf.name + '"? The JSON file is removed from the server.')) return;
+    if (!(await askConfirm('Delete workflow "' + wf.name + '"?', { title: 'Delete workflow', note: 'The JSON file is removed from the server.' }))) return;
     try {
       const res = await fetch('/api/comfyui/workflows/' + encodeURIComponent(wf.id), { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
@@ -2283,7 +2531,7 @@
     }
   });
 
-  // ---- Generation progress banner (bottom-center card; live batch status) ----
+  // ---- Generation progress banner (bottom-right card; live batch status) ----
   function hideGenStatus() {
     clearTimeout(genHideTimer);
     genHideTimer = null;
@@ -2318,15 +2566,20 @@
     genStatusIcon.classList.toggle('animate-spin', !allDone);
     genStatusTitle.textContent = 'Generating';
     let message;
+    let messageHtml = null;
     if (running) {
-      message = 'Finished ' + finished + '/' + total + ' \u2014 generating ' + running.itemName;
+      const position = (finished + 1) + '/' + total;
+      message = 'Generating ' + running.itemName + ' ' + position;
+      messageHtml = 'Generating ' + escapeHtml(running.itemName) +
+        ' <strong class="font-bold">' + escapeHtml(position) + '</strong>';
     } else if (allDone) {
       message = done + ' of ' + total + ' generation' + (total === 1 ? '' : 's') + ' complete' +
         (failed ? ' \u00b7 ' + failed + ' failed' : '');
     } else {
-      message = 'Finished ' + finished + '/' + total + ' \u2014 ' + queuedCount + ' queued';
+      message = finished + '/' + total + ' complete \u00b7 ' + queuedCount + ' queued';
     }
-    genStatusText.textContent = message;
+    if (messageHtml) genStatusText.innerHTML = messageHtml;
+    else genStatusText.textContent = message;
     genStatusText.title = message;
     genProgressPercent.textContent = pct + '%';
     genProgressTrack.setAttribute('aria-valuenow', String(pct));

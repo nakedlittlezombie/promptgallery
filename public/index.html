@@ -5,8 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PromptGallery — Archival Prompt &amp; Image Curations</title>
   <script>
-    // Apply saved theme before first paint (no flash).
-    try { if (localStorage.getItem('promptgallery-theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
+    // Apply saved theme before first paint (no flash). Dark theme ids:
+    // obsidian-mint (dark default), espresso-amber, midnight-cobalt, forest-slate.
+    try {
+      var t = localStorage.getItem('promptgallery-theme-id');
+      if (!t && localStorage.getItem('promptgallery-theme') === 'dark') t = 'obsidian-mint';
+      if (t === 'obsidian-mint' || t === 'espresso-amber' || t === 'midnight-cobalt' || t === 'forest-slate') {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) {}
   </script>
   <link rel="stylesheet" href="/app.css?v=4">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -205,18 +212,82 @@
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
           </button>
 
-          <!-- COMPONENT: button-icon (Theme Toggle) -->
-          <button
-            id="theme-toggle-btn"
-            data-component-id="button-icon"
-            data-component-type="button"
-            data-component-variant="icon"
-            type="button"
-            aria-label="Toggle dark and light mode"
-            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-          >
-            <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
-          </button>
+          <!-- Theme Selector -->
+          <div id="theme-selector-wrap" class="relative shrink-0">
+            <button id="theme-selector-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Select color theme" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">palette</span>
+              <span id="theme-active-label" class="hidden sm:inline" data-design-text-token="label-sm">Archival Emerald</span>
+              <span class="material-symbols-outlined text-[18px] hidden sm:inline" aria-hidden="true">expand_more</span>
+            </button>
+
+            <div id="theme-menu" role="menu" aria-label="Color themes" class="hidden absolute right-0 mt-gutter-xs w-60 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg z-50 p-gutter-xs">
+              <div class="px-gutter-sm py-1 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Light themes
+              </div>
+              <button type="button" role="menuitemradio" aria-checked="true" data-theme-id="archival-emerald" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #005D42;"></span>
+                  <span class="truncate">Archival Emerald</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="warm-studio" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #C2410C;"></span>
+                  <span class="truncate">Warm Studio Paper</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="nordic-mist" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #1D4ED8;"></span>
+                  <span class="truncate">Nordic Mist</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="rosewood-gallery" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #9F1239;"></span>
+                  <span class="truncate">Rosewood Gallery</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+
+              <div class="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant"></div>
+
+              <div class="px-gutter-sm py-1 font-label text-label-sm uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Dark themes
+              </div>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="obsidian-mint" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #7BD8B1;"></span>
+                  <span class="truncate">Obsidian Mint</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="espresso-amber" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #F59E0B;"></span>
+                  <span class="truncate">Espresso Amber</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="midnight-cobalt" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #60A5FA;"></span>
+                  <span class="truncate">Midnight Cobalt</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+              <button type="button" role="menuitemradio" aria-checked="false" data-theme-id="forest-slate" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-left font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors">
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-3.5 h-3.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant shrink-0" style="background-color: #34D399;"></span>
+                  <span class="truncate">Forest Slate</span>
+                </span>
+                <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary theme-check-icon hidden" aria-hidden="true">check</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -298,61 +369,57 @@
 
       <!-- VIEW 1: GALLERY GRID -->
       <section id="gallery-view" class="relative" aria-labelledby="gallery-heading">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md mb-gutter-lg pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
-          <div class="flex flex-col gap-gutter-xs">
-            <h1 id="gallery-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
-              Prompt archive
-            </h1>
-            <p id="gallery-subtitle" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-md">
-              Select a directory to resize and import images with descriptions, or click any card to inspect prompts and extra images.
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
-            <label class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden">
-              <span class="material-symbols-outlined text-[16px] pl-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sort</span>
-              <span class="sr-only">Sort by</span>
-              <select
-                id="sort-select"
-                class="border-0 bg-transparent py-gutter-xs pr-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:ring-0"
-              >
-                <option value="upload">Upload date</option>
-                <option value="created">Created date</option>
-                <option value="size">Size</option>
-                <option value="images">Image count</option>
-              </select>
-            </label>
-            <button
-              id="sort-dir-btn"
-              type="button"
-              aria-label="Sort direction: descending"
-              title="Descending — newest / largest first"
-              class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+        <div class="mb-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <h1 id="gallery-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
+            Prompt archive
+          </h1>
+        </div>
+        <!-- Gallery controls float below the sticky top bar while scrolling; no background of their own -->
+        <div class="sticky top-16 z-20 flex flex-wrap items-center gap-gutter-sm pb-gutter-md" role="toolbar" aria-label="Gallery controls">
+          <label class="flex items-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface focus-within:border-light-primary dark:focus-within:border-dark-primary overflow-hidden">
+            <span class="material-symbols-outlined text-[16px] pl-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sort</span>
+            <span class="sr-only">Sort by</span>
+            <select
+              id="sort-select"
+              class="border-0 bg-transparent py-gutter-xs pr-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus:ring-0"
             >
-              <span id="sort-dir-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
-            </button>
-            <button
-              id="select-mode-btn"
-              type="button"
-              aria-pressed="false"
-              title="Select multiple images"
-              class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-            >
-              <span id="select-mode-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
-            </button>
-            <button
-              id="pin-favs-btn"
-              type="button"
-              class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-              aria-pressed="false"
-              title="Keep favorite images at the top"
-            >
-              <span id="pin-favs-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              <span class="hidden sm:inline" data-design-text-token="label-sm">Pin favorites</span>
-            </button>
-            <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
-              0 items
-            </span>
-          </div>
+              <option value="upload">Upload date</option>
+              <option value="created">Created date</option>
+              <option value="size">Size</option>
+              <option value="images">Image count</option>
+            </select>
+          </label>
+          <button
+            id="sort-dir-btn"
+            type="button"
+            aria-label="Sort direction: descending"
+            title="Descending — newest / largest first"
+            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span id="sort-dir-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+          </button>
+          <button
+            id="select-mode-btn"
+            type="button"
+            aria-pressed="false"
+            title="Select multiple images"
+            class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span id="select-mode-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
+          </button>
+          <button
+            id="pin-favs-btn"
+            type="button"
+            class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+            aria-pressed="false"
+            title="Keep favorite images at the top"
+          >
+            <span id="pin-favs-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+            <span class="hidden sm:inline" data-design-text-token="label-sm">Pin favorites</span>
+          </button>
+          <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+            0 items
+          </span>
         </div>
 
         <!-- Mobile searchbar (design: PromptGalleryMobile) -->
@@ -530,6 +597,46 @@
               </div>
             </div>
             <ul id="comfy-workflow-list" class="flex flex-col gap-gutter-xs" aria-label="Uploaded workflows"></ul>
+            <!-- Model editor: shown when a workflow is selected in the list -->
+            <div id="comfy-model-editor" hidden class="flex flex-col gap-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-md">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[16px] shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">memory</span>
+                <span id="comfy-model-workflow-name" class="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-sm"></span>
+              </div>
+              <p id="comfy-model-hint" hidden class="m-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">This workflow has no checkpoint/model field.</p>
+              <div id="comfy-model-fields" class="flex flex-col gap-gutter-sm">
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Model type</span>
+                  <input
+                    id="comfy-model-field"
+                    type="text"
+                    readonly
+                    spellcheck="false"
+                    class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  />
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Model name</span>
+                  <div class="flex items-center gap-gutter-sm">
+                    <input
+                      id="comfy-model-value"
+                      type="text"
+                      spellcheck="false"
+                      placeholder="model.safetensors"
+                      class="min-w-0 flex-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+                    />
+                    <button
+                      id="comfy-model-save-btn"
+                      type="button"
+                      class="inline-flex items-center gap-gutter-xs shrink-0 px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                    >
+                      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
+                      <span data-design-text-token="label-lg">Save</span>
+                    </button>
+                  </div>
+                </label>
+              </div>
+            </div>
             <p id="comfy-active-workflow" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
               No workflow loaded.
             </p>
@@ -900,11 +1007,12 @@
     </dialog>
   </div>
 
-  <!-- Floating upload notification (bottom-right, persists until dismissed) -->
+  <!-- Floating notification stack (bottom-right): upload banner on top, generation progress below -->
+  <div id="floating-notifications" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-gutter-sm pointer-events-none">
   <div
     id="upload-status-banner"
     hidden
-    class="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
+    class="pointer-events-auto w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
   >
     <div class="flex items-start justify-between gap-gutter-md">
       <div class="flex items-start gap-gutter-sm min-w-0">
@@ -941,11 +1049,11 @@
     ></div>
   </div>
 
-  <!-- Floating generation progress banner (bottom-center; live ComfyUI batch status) -->
+  <!-- Floating generation progress banner (live ComfyUI batch status) -->
   <div
     id="gen-status-banner"
     hidden
-    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
+    class="pointer-events-auto w-96 max-w-[calc(100vw-2rem)] px-gutter-md py-gutter-md rounded-lg border border-light-primary dark:border-dark-primary bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl flex flex-col gap-gutter-sm"
   >
     <div class="flex items-start justify-between gap-gutter-md">
       <div class="flex items-start gap-gutter-sm min-w-0">
@@ -973,6 +1081,7 @@
     >
       <div id="gen-progress-fill" class="h-full w-0 bg-light-primary dark:bg-dark-primary transition-colors duration-state-change ease-state-change"></div>
     </div>
+  </div>
   </div>
 
   <!-- Centered result toast (in-app; appears over whichever view is open) -->
@@ -1122,6 +1231,40 @@
         class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90"
       >
         <span data-design-text-token="label-lg">Upload</span>
+      </button>
+    </footer>
+  </dialog>
+
+  <!-- Generic in-app confirm dialog (replaces the browser's native confirm()) -->
+  <dialog
+    id="app-confirm-modal"
+    aria-labelledby="app-confirm-title"
+    aria-describedby="app-confirm-message"
+    class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-0 max-w-md w-[95vw] shadow-2xl"
+  >
+    <header class="px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <h2 id="app-confirm-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">
+        Are you sure?
+      </h2>
+    </header>
+    <div class="p-gutter-lg flex flex-col gap-gutter-sm">
+      <p id="app-confirm-message" class="m-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md"></p>
+      <p id="app-confirm-note" hidden class="m-0 font-body text-body-sm text-light-error dark:text-dark-error" data-design-text-token="body-sm"></p>
+    </div>
+    <footer class="flex items-center justify-end gap-gutter-sm px-gutter-lg py-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <button
+        id="app-confirm-cancel-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+      >
+        <span data-design-text-token="label-lg">Cancel</span>
+      </button>
+      <button
+        id="app-confirm-ok-btn"
+        type="button"
+        class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+      >
+        <span data-design-text-token="label-lg">Confirm</span>
       </button>
     </footer>
   </dialog>

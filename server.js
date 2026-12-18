@@ -315,6 +315,11 @@ function startUploadStream(res, total) {
   return send;
 }
 
+/** Every library store (Caption and CivAI). "Upload Generated" matches an
+ *  image's embedded prompt against every section, not just the one the
+ *  route happens to be mounted under. Populated where the stores are wired. */
+const libraryStores = [];
+
 /**
  * Register the library routes for one section. `base` is the path prefix
  * ('/api' for Caption, '/api/civiai' for CivAI), `st` is the section's
@@ -511,7 +516,8 @@ function registerLibraryUploadRoutes(base, st, mode) {
   /**
    * "Upload Generated": bulk-upload generated variant images. Each image's
    * embedded SD prompt is compared (character-trigram Dice similarity) with
-   * the prompt text of every active library item; a score of at least
+   * the prompt text of every active item across ALL library sections
+   * (Caption and CivAI); a score of at least
    * GENERATED_MATCH_THRESHOLD files the image as a child (extra) of the
    * best-matching item. Images without an embedded SD prompt are ignored,
    * and so are images that match nothing — this route never creates items.
@@ -520,8 +526,10 @@ function registerLibraryUploadRoutes(base, st, mode) {
     const files = req.files || [];
     const result = { filed: [], ignored: [], unmatched: [], skipped: [], errors: [] };
 
-    // Newest first so equal scores deterministically prefer the newest item.
-    const candidates = st.data.items
+    // Match against every library section (Caption AND CivAI). Newest first
+    // so equal scores deterministically prefer the newest item.
+    const candidates = libraryStores
+      .flatMap((libStore) => libStore.data.items)
       .filter((i) => !i.deletedAt && (i.prompt || '').trim())
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
@@ -562,6 +570,22 @@ function registerLibraryUploadRoutes(base, st, mode) {
           emit(name, 'unmatched');
           continue;
         }
+        // Don't attach a duplicate: skip when the parent already has this
+        // exact image (identical bytes) among its extras.
+        const uploadHash = crypto.createHash('sha256').update(buf).digest('hex');
+        let alreadyAttached = false;
+        for (const ex of best.extras || []) {
+          if (ex.bytes !== buf.length) continue;
+          try {
+            const existing = await fsp.readFile(path.join(EXTRAS_DIR, ex.id + (ex.ext || '')));
+            if (crypto.createHash('sha256').update(existing).digest('hex') === uploadHash) { alreadyAttached = true; break; }
+          } catch (_) { /* unreadable extra — treat as not a duplicate */ }
+        }
+        if (alreadyAttached) {
+          result.skipped.push({ file: name, reason: 'Already attached to ' + best.imageName });
+          emit(name, 'skipped');
+          continue;
+        }
         const extra = await saveExtraToItem(best, buf, entryBase, { ext: ext || '.img', sdMeta });
         result.filed.push({ file: name, parent: best.imageName, similarity: Number(bestScore.toFixed(3)), thumbUrl: extra.thumbUrl || null });
         emit(name, 'filed');
@@ -573,7 +597,8 @@ function registerLibraryUploadRoutes(base, st, mode) {
       }
     }
 
-    await st.save();
+    // Extras may have been filed to items in either section; persist both.
+    await Promise.all(libraryStores.map((libStore) => libStore.save()));
     sendProgress({ type: 'result', ...result });
     res.end();
   });
@@ -763,6 +788,7 @@ function registerLibraryCrudRoutes(base, st) {
 }
 
 // Caption keeps the bare /api/... paths; CivAI lives under /api/civiai/...
+libraryStores.push(store, civiaiStore);
 registerLibraryUploadRoutes('/api', store, 'caption');
 registerLibraryCrudRoutes('/api', store);
 registerLibraryUploadRoutes('/api/civiai', civiaiStore, 'civiai');
@@ -1144,6 +1170,61 @@ app.delete('/api/comfyui/workflows/:id', async (req, res) => {
   await fsp.rm(path.join(COMFY_DIR, wf.id + '.json'), { force: true });
   await store.save();
   res.json({ ok: true });
+});
+
+/** First checkpoint-loader node's model input (e.g. CheckpointLoaderSimple.ckpt_name). */
+function findModelField(graph) {
+  for (const id of Object.keys(graph || {})) {
+    const node = graph[id];
+    if (!node || typeof node.class_type !== 'string' || !/checkpointloader/i.test(node.class_type)) continue;
+    const inputs = node.inputs || {};
+    for (const key of Object.keys(inputs)) {
+      if (typeof inputs[key] === 'string' && /name$/i.test(key)) return { nodeId: id, field: key };
+    }
+  }
+  return null;
+}
+
+async function readWorkflowGraph(id) {
+  return JSON.parse(await fsp.readFile(path.join(COMFY_DIR, id + '.json'), 'utf8'));
+}
+
+app.get('/api/comfyui/workflows/:id/model', async (req, res) => {
+  const cfg = comfyConfig();
+  const wf = cfg.workflows.find((w) => w.id === req.params.id);
+  if (!wf) return res.status(404).json({ error: 'Workflow not found' });
+  let graph;
+  try {
+    graph = await readWorkflowGraph(wf.id);
+  } catch (_) {
+    return res.status(404).json({ error: 'Workflow file is missing — upload it again' });
+  }
+  const found = findModelField(graph);
+  if (!found) return res.json({ field: null, value: '' });
+  res.json({ field: found.field, value: String(graph[found.nodeId].inputs[found.field]) });
+});
+
+app.post('/api/comfyui/workflows/:id/model', async (req, res) => {
+  const cfg = comfyConfig();
+  const wf = cfg.workflows.find((w) => w.id === req.params.id);
+  if (!wf) return res.status(404).json({ error: 'Workflow not found' });
+  const value = String((req.body && req.body.value) || '').trim();
+  if (!value) return res.status(400).json({ error: 'Enter a model name' });
+  let graph;
+  try {
+    graph = await readWorkflowGraph(wf.id);
+  } catch (_) {
+    return res.status(404).json({ error: 'Workflow file is missing — upload it again' });
+  }
+  const found = findModelField(graph);
+  if (!found) return res.status(400).json({ error: 'This workflow has no checkpoint field to edit' });
+  graph[found.nodeId].inputs[found.field] = value;
+  try {
+    await fsp.writeFile(path.join(COMFY_DIR, wf.id + '.json'), JSON.stringify(graph, null, 2));
+  } catch (err) {
+    return res.status(500).json({ error: 'Could not save the workflow: ' + err.message });
+  }
+  res.json({ field: found.field, value });
 });
 
 app.post('/api/comfyui/generate', async (req, res) => {
