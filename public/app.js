@@ -64,6 +64,8 @@
   const selectMoveBtn = $('select-move-btn');
   const selectDeleteBtn = $('select-delete-btn');
   const selectClearBtn = $('select-clear-btn');
+  const selectAllBtn = $('select-all-btn');
+  const selectNoneBtn = $('select-none-btn');
 
   const authOverlay = $('auth-overlay');
   const authOverlaySubtitle = $('auth-overlay-subtitle');
@@ -111,6 +113,8 @@
   const detailTitle = $('detail-title');
   const detailSubtitle = $('detail-subtitle');
   const detailImage = $('detail-image');
+  const imageLightbox = $('image-lightbox');
+  const lightboxImage = $('lightbox-image');
   const detailDimensions = $('detail-dimensions');
   const detailFilesize = $('detail-filesize');
   const detailTxtFilename = $('detail-txt-filename');
@@ -178,6 +182,10 @@
   const comfyModelValue = $('comfy-model-value');
   const comfyModelSaveBtn = $('comfy-model-save-btn');
   const comfyActiveWorkflowEl = $('comfy-active-workflow');
+  const comfyParamSteps = $('comfy-param-steps');
+  const comfyParamCfg = $('comfy-param-cfg');
+  const comfyParamSampler = $('comfy-param-sampler');
+  const comfyParamSeed = $('comfy-param-seed');
   const detailGenerateBtn = $('detail-generate-btn');
   const selectGenerateBtn = $('select-generate-btn');
   const comfyResultsModal = $('comfy-results-modal');
@@ -702,6 +710,18 @@
 
   selectClearBtn.addEventListener('click', () => setSelectMode(false));
 
+  selectAllBtn.addEventListener('click', () => {
+    for (const it of visibleItems()) selectedIds.add(it.id);
+    renderGallery();
+    updateSelectBar();
+  });
+
+  selectNoneBtn.addEventListener('click', () => {
+    selectedIds.clear();
+    renderGallery();
+    updateSelectBar();
+  });
+
   selectMoveBtn.addEventListener('click', async () => {
     const ids = Array.from(selectedIds);
     if (!ids.length) return;
@@ -1107,7 +1127,7 @@
     detailSubtitle.textContent = item.width + ' \u00d7 ' + item.height;
     detailImage.src = item.imageUrl;
     detailImage.alt = item.imageName;
-    detailDimensions.textContent = 'Resized image: ' + item.width + ' \u00d7 ' + item.height + ' px';
+    detailDimensions.textContent = item.width + ' \u00d7 ' + item.height + ' px';
     detailFilesize.textContent = item.bytesLabel;
     detailTxtFilename.textContent = item.txtName || 'Prompt';
     detailPromptText.textContent = item.prompt || '(No description file found for this image.)';
@@ -1133,6 +1153,34 @@
     updateComfyGenerateVisibility();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  // ---- Full-resolution lightbox ----
+  // Clicking (or pressing Enter/Space on) the detail image opens it at
+  // native size in a floating window; Esc (native <dialog> cancel) or a
+  // click outside the image closes it.
+  function openImageLightbox() {
+    if (!detailImage.getAttribute('src')) return;
+    lightboxImage.src = detailImage.src;
+    lightboxImage.alt = detailImage.alt;
+    if (typeof imageLightbox.showModal === 'function') imageLightbox.showModal();
+    else imageLightbox.setAttribute('open', '');
+  }
+
+  function closeImageLightbox() {
+    if (typeof imageLightbox.close === 'function') imageLightbox.close();
+    else imageLightbox.removeAttribute('open');
+  }
+
+  detailImage.addEventListener('click', openImageLightbox);
+  detailImage.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openImageLightbox();
+    }
+  });
+  imageLightbox.addEventListener('click', (e) => {
+    if (e.target === imageLightbox) closeImageLightbox();
+  });
 
   function showGallery() {
     detailView.hidden = true;
@@ -1411,7 +1459,7 @@
    * Server-side processing progress: a darker green fill rising over the
    * upload fill inside the same bar, driven by the upload's ndjson
    * `progress` events. The server streams one event per file while it
-   * parses, matches, and resizes — work that happens after all bytes have
+   * parses, matches, and encodes — work that happens after all bytes have
    * been sent, which is why the send fill alone saturates at 100% early.
    */
   function setUploadProcessing(pct) {
@@ -1862,7 +1910,7 @@
           const galName = dest.mode === 'gallery' ? ((galleries.find((g) => g.id === dest.galleryId) || {}).name || '') : '';
           const destLabel = result.galleryName || galName;
           const destText = destLabel ? '\u201C' + destLabel + '\u201D' : 'the main library';
-          let msg = 'Resized and imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into ' + destText + '.';
+          let msg = 'Imported ' + n + ' image' + (n === 1 ? '' : 's') + ' into ' + destText + '.';
           if (result.duplicates && result.duplicates.length) {
             msg += ' ' + result.duplicates.length + ' duplicate' + (result.duplicates.length === 1 ? '' : 's') + ' skipped.';
           }
@@ -2532,6 +2580,46 @@
     }
   });
 
+  // ---- Generation parameters (steps / CFG / sampler / seed overrides) ----
+  const COMFY_PARAMS_KEY = 'promptgallery-comfy-params';
+
+  function loadComfyParams() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(COMFY_PARAMS_KEY) || '{}') || {}; } catch (_) { saved = {}; }
+    comfyParamSteps.value = saved.steps != null ? String(saved.steps) : '';
+    comfyParamCfg.value = saved.cfg != null ? String(saved.cfg) : '';
+    comfyParamSampler.value = saved.samplerName != null ? String(saved.samplerName) : '';
+    comfyParamSeed.value = saved.seed != null ? String(saved.seed) : '-1';
+  }
+
+  function saveComfyParams() {
+    try {
+      localStorage.setItem(COMFY_PARAMS_KEY, JSON.stringify({
+        steps: comfyParamSteps.value.trim(),
+        cfg: comfyParamCfg.value.trim(),
+        samplerName: comfyParamSampler.value.trim(),
+        seed: comfyParamSeed.value.trim(),
+      }));
+    } catch (_) { /* storage blocked — params just won't persist */ }
+  }
+
+  /** Current field values as request params; empty fields stay null so the
+   *  server keeps the loaded workflow's own values. */
+  function readComfyParams() {
+    const num = (v) => (v === '' ? null : Number(v));
+    return {
+      steps: num(comfyParamSteps.value.trim()),
+      cfg: num(comfyParamCfg.value.trim()),
+      samplerName: comfyParamSampler.value.trim() || null,
+      seed: num(comfyParamSeed.value.trim()),
+    };
+  }
+
+  for (const inp of [comfyParamSteps, comfyParamCfg, comfyParamSampler, comfyParamSeed]) {
+    inp.addEventListener('change', saveComfyParams);
+  }
+  loadComfyParams();
+
   // ---- Generation progress banner (bottom-right card; live batch status) ----
   function hideGenStatus() {
     clearTimeout(genHideTimer);
@@ -2602,7 +2690,7 @@
     fetch('/api/comfyui/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ itemIds: ids, section: section }),
+      body: JSON.stringify({ itemIds: ids, section: section, params: readComfyParams() }),
     })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));

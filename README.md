@@ -15,7 +15,7 @@ to the logs, and the first browser visit creates the single account.
 
 - **Two libraries — Caption & Prompt** — the header tab switches between two fully
   independent libraries, each with its own items, galleries, favorites, and trash
-  (resized media is shared on disk). **Caption** imports an image only when a
+  (media is shared on disk). **Caption** imports an image only when a
   readable same-basename `.txt` sits next to it. **Prompt** imports an image only
   when it carries an embedded SD prompt (A1111 `parameters` chunks or JPEG EXIF
   `UserComment`); a same-stem `.txt` in the folder overrides the embedded prompt.
@@ -28,7 +28,7 @@ to the logs, and the first browser visit creates the single account.
   choice is remembered), and re-uploads are deduplicated: the same image with the
   same prompt is skipped, the same image with a different prompt imports as a new
   item. A floating banner (bottom-right) streams live progress — file transfer,
-  then server-side resizing and import — and keeps the final count while you keep
+  then server-side import — and keeps the final count while you keep
   browsing.
 - **Upload Generated** — bulk-file generated variants from a folder: each image's
   embedded SD prompt is matched against library item prompts (character-trigram
@@ -39,7 +39,10 @@ to the logs, and the first browser visit creates the single account.
   JSON files from the ComfyUI page, then multi-select images in the gallery (or use
   the detail view's generate button) and press **Generate**: each image's prompt —
   plus its embedded negative prompt in the Prompt library — runs through the active
-  workflow, and the returned renders are attached to that image as extras. Jobs run
+  workflow, and the returned renders are attached to that image as extras. The
+  ComfyUI page also takes optional per-generation overrides for **steps**, **cfg**,
+  **sampler_name** and **seed** — empty fields keep the workflow's own values, and
+  seed **-1** draws a fresh random seed for every image. Jobs run
   serially through a queue with a results summary.
 - **Password protection** — first run prints a one-time setup token to the server
   logs; the first browser visit creates the single account (scrypt-hashed
@@ -48,17 +51,21 @@ to the logs, and the first browser visit creates the single account.
 - **Galleries & organizing** — file items into galleries from the sidebar, star
   favorites and pin them to the top, multi-select cards (button beside the sort
   controls) to move or delete in bulk, and a trash view to restore or purge.
-- **Auto-resize** — primary images capped at 1280 px, gallery thumbnails at 512 px.
-  Output format follows the source alpha channel: PNG for transparent images,
-  JPEG (q82) otherwise.
+- **Original-resolution storage** — primary images are stored at their original
+  resolution and format; browser-unviewable formats (e.g. TIFF) are transcoded
+  without resizing. Gallery thumbnails are capped at 512 px; their output format
+  follows the source alpha channel: PNG for transparent images, JPEG (q82)
+  otherwise.
 - **Gallery UI** — live client-side search across prompts and file names, light/dark
   theme toggle persisted per browser, responsive layout (desktop + mobile screens).
-- **Detail view** — full-size image, prompt text, and copy buttons for the positive
-  prompt, negative prompt, or everything at once. Prev/next arrows (or the ← / →
-  keys) step through the items currently visible in the grid, and Back to gallery
-  restores your scroll position. Items with embedded generation
-  metadata get an **SD data** button showing the full parsed record; attached
-  extras can be removed individually (originals and thumbnails deleted from disk).
+- **Detail view** — full-size image (click it to open at native resolution in a
+  floating window — Esc or a click outside closes it), prompt text, and copy
+  buttons for the positive prompt, negative prompt, or everything at once.
+  Prev/next arrows (or the ← / → keys) step through the items currently visible
+  in the grid, and Back to gallery restores your scroll position. Items with
+  embedded generation metadata get an **SD data** button showing the full parsed
+  record; attached extras can be removed individually (originals and thumbnails
+  deleted from disk).
 - **Extras + metadata parsing** — attach extra renders to any item. Originals are
   stored byte-for-byte (only a 320 px thumbnail is generated), and generation
   metadata is parsed **server-side**:
@@ -199,9 +206,11 @@ node scripts/make-test-data.js   # regenerates testdata/
    are skipped and counted in the banner.
 9. **Generate with ComfyUI** — open ComfyUI from the sidebar, set the server URL
    and test the connection, then upload an API-format workflow JSON and activate
-   it. Back in the gallery, multi-select images (or open one) and press
-   **Generate**: each selected image's prompt runs through the workflow and the
-   returned renders are attached to it as extras.
+   it. Optionally fill in the generation-parameter overrides (steps, CFG, sampler
+   name, seed; seed **-1** randomizes per image). Back in the gallery,
+   multi-select images (or open one) and press **Generate**: each selected
+   image's prompt runs through the workflow and the returned renders are
+   attached to it as extras.
 10. **Trash** — deleted items land in the trash, where they can be restored or
     purged permanently.
 
@@ -245,7 +254,7 @@ ComfyUI integration (session required):
 | `POST` | `/api/comfyui/workflows` | Upload a workflow JSON (≤ 4 MB). |
 | `DELETE` | `/api/comfyui/workflows/:id` | Delete an uploaded workflow. |
 | `POST` | `/api/comfyui/workflows/:id/load` | Activate a workflow for generation. |
-| `POST` | `/api/comfyui/generate` | `{ itemIds[], section }` — queue one job per selected image: its prompt (plus the embedded negative for `section: 'civiai'`) runs through the active workflow; returned renders are attached to the item as extras. |
+| `POST` | `/api/comfyui/generate` | `{ itemIds[], section, params? }` — queue one job per selected image: its prompt (plus the embedded negative for `section: 'civiai'`) runs through the active workflow; returned renders are attached to the item as extras. `params` optionally overrides `steps`, `cfg`, `samplerName`, `seed` on the workflow's sampler nodes (`seed: -1` randomizes per job). |
 | `GET` | `/api/comfyui/queue` | Job history with per-job `status` (`queued`/`running`/`done`/`error`). |
 
 Static routes: `/`, `/app.js`, `/app.css` (public); `/media/*` (session-only).
@@ -271,7 +280,7 @@ data/
 ├── comfyui/                # uploaded ComfyUI workflow JSON
 ├── tmp/                    # upload scratch, cleaned after processing
 └── media/
-    ├── items/              # resized primary images (≤1280 px), one per item
+    ├── items/              # primary images at original resolution, one per item
     ├── thumbs/             # gallery thumbnails (≤512 px)
     ├── extras/             # extra renders, original bytes
     └── extra-thumbs/       # extra thumbnails (≤320 px)
@@ -283,7 +292,7 @@ external service.
 ## Project structure
 
 ```
-├── server.js               # Express app: routes, upload pipeline, resizing
+├── server.js               # Express app: routes, upload pipeline
 ├── lib/
 │   ├── store.js            # library.json persistence (atomic writes)
 │   ├── auth.js             # single-account auth: setup token, scrypt, sessions
@@ -308,9 +317,8 @@ external service.
 
 - WebP images never yield EXIF `UserComment` metadata (`exifr` cannot parse
   WebP); the PNG `tEXt` and JPEG EXIF paths work.
-- Animated GIFs import as a static first frame.
-- Primary images are stored **resized** (≤1280 px); originals are not kept.
-  Extras are the exception — they keep their original bytes.
+- Primary images and extras are stored as uploaded — full-resolution bytes, so
+  very large originals load slower in the detail view and lightbox.
 - Metadata depends on what the generator embedded; images without it simply show
   "No embedded metadata".
 - Sessions live in memory: a server restart signs everyone out (the account

@@ -22,7 +22,6 @@ const EXTRAS_DIR = path.join(MEDIA_DIR, 'extras');
 const EXTRA_THUMBS_DIR = path.join(MEDIA_DIR, 'extra-thumbs');
 const TMP_DIR = path.join(DATA_DIR, 'tmp');
 
-const PRIMARY_MAX_EDGE = 1280;   // resized image shown in the detail view
 const THUMB_MAX_EDGE = 512;      // gallery card thumbnails
 const EXTRA_THUMB_EDGE = 320;    // extra-image thumbnails
 const GENERATED_MATCH_THRESHOLD = 0.9; // "Upload Generated": minimum prompt similarity to file a child
@@ -30,6 +29,9 @@ const JPEG_QUALITY = 82;
 const THUMB_JPEG_QUALITY = 80;
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff']);
+// Formats <img> displays natively. Anything else (e.g. TIFF) is transcoded
+// at full resolution on upload so the gallery can still render it.
+const VIEWABLE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif']);
 const MIME_EXTS = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
@@ -112,7 +114,7 @@ async function readImageCreatedAt(buf) {
 async function removeItemFiles(item) {
   const targets = [
     path.join(ITEMS_DIR, item.id + (item.ext || '')),
-    path.join(THUMBS_DIR, item.id + (item.ext || '')),
+    path.join(THUMBS_DIR, item.id + (item.thumbExt || item.ext || '')),
   ];
   for (const x of item.extras || []) {
     targets.push(path.join(EXTRAS_DIR, x.id + (x.ext || '')));
@@ -121,11 +123,16 @@ async function removeItemFiles(item) {
   for (const t of targets) await fsp.unlink(t).catch(() => {});
 }
 
+/**
+ * Re-encode an image, optionally resized — `maxEdge` 0 keeps the full
+ * resolution. Alpha images become PNG, everything else JPEG.
+ */
 async function writeResized(buf, outPath, maxEdge, quality) {
-  const resized = await sharp(buf)
-    .rotate()
-    .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
-    .toBuffer({ resolveWithObject: true });
+  let pipeline = sharp(buf).rotate();
+  if (maxEdge > 0) {
+    pipeline = pipeline.resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true });
+  }
+  const resized = await pipeline.toBuffer({ resolveWithObject: true });
   const meta = await sharp(resized.data).metadata();
   const hasAlpha = meta.hasAlpha !== undefined ? meta.hasAlpha : meta.channels >= 4;
   const out = hasAlpha ? outPath.replace(/\.[^.]+$/, '') + '.png' : outPath.replace(/\.[^.]+$/, '') + '.jpg';
@@ -141,6 +148,22 @@ async function writeResized(buf, outPath, maxEdge, quality) {
     height: resized.info.height,
     bytes: (await fsp.stat(out)).size,
   };
+}
+
+/**
+ * Store a primary image at full resolution. Browser-viewable formats keep
+ * their original bytes untouched (no resize, no re-encode — animated GIFs
+ * and embedded metadata survive); anything else is transcoded without
+ * resizing so the gallery can still display it.
+ */
+async function writePrimary(buf, outBase, ext) {
+  if (VIEWABLE_EXTS.has(ext)) {
+    const out = outBase + ext;
+    await fsp.writeFile(out, buf);
+    const meta = await sharp(buf).metadata();
+    return { ext, width: meta.width || 0, height: meta.height || 0, bytes: buf.length };
+  }
+  return writeResized(buf, outBase, 0, JPEG_QUALITY);
 }
 
 function publicExtra(extra) {
@@ -173,7 +196,7 @@ function publicItem(item, { withSdMeta = false } = {}) {
     favorite: !!item.favorite,
     imageCount: 1 + extras.length,
     deletedAt: item.deletedAt || null,
-    thumbUrl: '/media/thumbs/' + item.id + item.ext,
+    thumbUrl: '/media/thumbs/' + item.id + (item.thumbExt || item.ext),
     imageUrl: '/media/items/' + item.id + item.ext,
     extras: extras.map((x) => {
       const pub = publicExtra(x);
@@ -220,6 +243,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// mime 1.6 (under send) does not know AVIF, and primaries are now stored in
+// their original format — set the type explicitly so browsers render .avif
+// instead of downloading it. send skips its own lookup when Content-Type is
+// already set.
+const MEDIA_MIME_OVERRIDES = { '.avif': 'image/avif' };
+app.use('/media', (req, res, next) => {
+  const type = MEDIA_MIME_OVERRIDES[path.posix.extname(req.path).toLowerCase()];
+  if (type) res.setHeader('Content-Type', type);
+  next();
+});
 app.use('/media', express.static(MEDIA_DIR, { maxAge: '1h', index: false, fallthrough: false }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, items: store.data.items.filter((i) => !i.deletedAt).length }));
@@ -342,7 +375,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
 
   /**
    * Directory upload: pairs every image with a same-stem .txt from the same
-   * directory, resizes the image, and stores it in the library.
+   * directory and stores the image in the library at full resolution.
    *
    * Section rules: Caption imports only images that have a readable .txt
    * description; CivAI imports only images with an embedded SD prompt (a .txt,
@@ -409,7 +442,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
       }
     }
 
-    // Stream per-file progress while the (slow) parse/resize loop runs.
+    // Stream per-file progress while the (slow) parse/thumbnail loop runs.
     const totalImages = entries.filter((e) => e.isImage).length;
     const sendProgress = startUploadStream(res, totalImages);
     let processed = 0;
@@ -460,8 +493,8 @@ function registerLibraryUploadRoutes(base, st, mode) {
         dupKeys.add(dupKey);
 
         const id = crypto.randomUUID();
-        const primary = await writeResized(buf, path.join(ITEMS_DIR, id), PRIMARY_MAX_EDGE, JPEG_QUALITY);
-        await writeResized(buf, path.join(THUMBS_DIR, id), THUMB_MAX_EDGE, THUMB_JPEG_QUALITY);
+        const primary = await writePrimary(buf, path.join(ITEMS_DIR, id), e.ext);
+        const thumb = await writeResized(buf, path.join(THUMBS_DIR, id), THUMB_MAX_EDGE, THUMB_JPEG_QUALITY);
 
         st.data.items.unshift({
           id,
@@ -472,6 +505,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
           imageHash,
           sdMeta: sdMeta && (sdMeta.positive || sdMeta.negative || sdMeta.sampler) ? sdMeta : null,
           ext: primary.ext,
+          thumbExt: thumb.ext,
           width: primary.width,
           height: primary.height,
           bytes: primary.bytes,
@@ -486,7 +520,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
         result.importedFiles.push({
           file: e.base,
           id,
-          thumbUrl: '/media/thumbs/' + id + primary.ext,
+          thumbUrl: '/media/thumbs/' + id + thumb.ext,
           dimensions: primary.width + ' \u00d7 ' + primary.height,
           bytesLabel: formatBytes(primary.bytes),
         });
@@ -912,6 +946,59 @@ function applyComfyPrompt(workflow, promptText, negativeText) {
   return graph;
 }
 
+/**
+ * Validate the optional per-request sampler overrides ({ steps, cfg,
+ * samplerName, seed }) sent with /api/comfyui/generate. Empty/missing keys
+ * mean "keep the workflow's own value"; seed -1 means "randomize".
+ * Returns { value } (null when nothing is set) or { error } for 400s.
+ */
+function parseComfyGenParams(raw) {
+  if (raw == null) return { value: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Generation params must be an object' };
+  const value = {};
+  if (raw.steps != null && raw.steps !== '') {
+    const n = Number(raw.steps);
+    if (!Number.isInteger(n) || n < 1 || n > 200) return { error: 'Steps must be a whole number from 1 to 200' };
+    value.steps = n;
+  }
+  if (raw.cfg != null && raw.cfg !== '') {
+    const n = Number(raw.cfg);
+    if (!Number.isFinite(n) || n < 0 || n > 30) return { error: 'CFG must be a number from 0 to 30' };
+    value.cfg = n;
+  }
+  if (raw.samplerName != null && String(raw.samplerName).trim()) {
+    value.samplerName = String(raw.samplerName).trim().slice(0, 80);
+  }
+  if (raw.seed != null && raw.seed !== '') {
+    const n = Number(raw.seed);
+    if (!Number.isSafeInteger(n) || n < -1) return { error: 'Seed must be a whole number of -1 or more (-1 randomizes)' };
+    value.seed = n;
+  }
+  return { value: Object.keys(value).length ? value : null };
+}
+
+/**
+ * Apply sampler overrides (steps, cfg, sampler_name, seed) to every
+ * sampler-ish node that actually carries the input — nodes without a given
+ * input keep the workflow's value. The seed is resolved by the caller before
+ * this runs, so -1 never reaches the graph.
+ */
+function applyComfyParams(graph, params) {
+  if (!params) return graph;
+  const out = JSON.parse(JSON.stringify(graph));
+  for (const id of Object.keys(out)) {
+    const node = out[id];
+    if (!node || typeof node.class_type !== 'string' || !/sampler/i.test(node.class_type)) continue;
+    const inputs = node.inputs;
+    if (!inputs || typeof inputs !== 'object') continue;
+    if (params.steps != null && Object.prototype.hasOwnProperty.call(inputs, 'steps')) inputs.steps = params.steps;
+    if (params.cfg != null && Object.prototype.hasOwnProperty.call(inputs, 'cfg')) inputs.cfg = params.cfg;
+    if (params.samplerName != null && Object.prototype.hasOwnProperty.call(inputs, 'sampler_name')) inputs.sampler_name = params.samplerName;
+    if (params.seed != null && Object.prototype.hasOwnProperty.call(inputs, 'seed')) inputs.seed = params.seed;
+  }
+  return out;
+}
+
 async function fetchComfyOutputs(base, outputs) {
   const bufs = [];
   for (const nodeId of Object.keys(outputs || {})) {
@@ -1003,12 +1090,17 @@ async function runComfyJob(job) {
   }
   const st = job.section === 'civiai' ? civiaiStore : store;
   const promptGraph = applyComfyPrompt(graph, job.prompt, job.negative || '');
+  // Seed -1 becomes a fresh random int per submission, so every image in a
+  // batch gets its own seed while all sampler nodes in one graph agree.
+  const genParams = job.params ? { ...job.params } : null;
+  if (genParams && genParams.seed === -1) genParams.seed = crypto.randomInt(0, 2 ** 32);
+  const finalGraph = applyComfyParams(promptGraph, genParams);
   const base = String(cfg.url || '').trim().replace(/\/+$/, '');
 
   const submitRes = await fetch(base + '/prompt', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: promptGraph, client_id: 'promptgallery-' + job.id }),
+    body: JSON.stringify({ prompt: finalGraph, client_id: 'promptgallery-' + job.id }),
   });
   if (!submitRes.ok) {
     const body = await submitRes.json().catch(() => ({}));
@@ -1026,8 +1118,9 @@ async function runComfyJob(job) {
   if (!item) throw new Error('Image no longer exists');
   const stem = job.itemName.replace(/\.[^.]+$/, '') || 'generated';
   // ComfyUI does not embed the prompt in its output PNGs, so the generated
-  // children's SD card is rebuilt from the job and the submitted workflow.
-  const params = comfyWorkflowParams(graph);
+  // children's SD card is rebuilt from the job and the graph actually
+  // submitted (parameter overrides included, randomized seed and all).
+  const params = comfyWorkflowParams(finalGraph);
   const sdMeta = {
     format: 'ComfyUI (generated)',
     positive: job.prompt,
@@ -1247,6 +1340,8 @@ app.post('/api/comfyui/generate', async (req, res) => {
   if (!cfg.url || !wf) return res.status(400).json({ error: 'Set a ComfyUI URL and load a workflow first' });
   const ids = Array.isArray(req.body && req.body.itemIds) ? req.body.itemIds.map(String) : [];
   if (!ids.length) return res.status(400).json({ error: 'No images selected' });
+  const genParams = parseComfyGenParams(req.body && req.body.params);
+  if (genParams.error) return res.status(400).json({ error: genParams.error });
   // The section picks which library the selected images live in; CivAI jobs
   // additionally carry the item's embedded negative prompt.
   const section = String((req.body && req.body.section) || '') === 'civiai' ? 'civiai' : 'caption';
@@ -1267,7 +1362,7 @@ app.post('/api/comfyui/generate', async (req, res) => {
       continue;
     }
     const negative = section === 'civiai' ? String((item.sdMeta && item.sdMeta.negative) || '').trim() : '';
-    jobs.push({ id: crypto.randomUUID(), itemId: item.id, itemName: item.imageName, prompt, negative, section, status: 'queued', error: null, imported: 0, enqueuedAt: Date.now() });
+    jobs.push({ id: crypto.randomUUID(), itemId: item.id, itemName: item.imageName, prompt, negative, section, status: 'queued', error: null, imported: 0, enqueuedAt: Date.now(), params: genParams.value });
   }
   comfyJobs.push(...jobs);
   while (comfyJobs.length > COMFY_JOB_HISTORY_CAP) comfyJobs.shift();

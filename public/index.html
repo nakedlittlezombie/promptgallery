@@ -360,7 +360,8 @@
           type="button"
           class="nav-view-btn mt-gutter-xs flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
         >
-          <img src="icons/comfy.png" alt="" aria-hidden="true" class="w-[18px] h-[18px] shrink-0 object-contain" />
+          <img src="icons/comfy_light.png" alt="" aria-hidden="true" class="w-[18px] h-[18px] shrink-0 object-contain dark:hidden" />
+          <img src="icons/comfy.png" alt="" aria-hidden="true" class="w-[18px] h-[18px] shrink-0 object-contain hidden dark:block" />
           <span class="flex-1 text-left truncate" data-design-text-token="label-lg">ComfyUI</span>
         </button>
       </aside>
@@ -642,6 +643,85 @@
             </p>
           </div>
         </div>
+
+        <!-- Generation parameters: overrides applied to the loaded workflow's sampler nodes -->
+        <div class="mt-gutter-lg rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">tune</span>
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Generation parameters</h2>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">
+            Overrides applied to the loaded workflow&rsquo;s sampler nodes. Leave a field empty to keep the workflow&rsquo;s own value; seed &minus;1 randomizes the seed for every image.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Steps</span>
+              <input
+                id="comfy-param-steps"
+                type="number"
+                min="1"
+                max="200"
+                step="1"
+                placeholder="Workflow default"
+                class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+              />
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">CFG</span>
+              <input
+                id="comfy-param-cfg"
+                type="number"
+                min="0"
+                max="30"
+                step="0.5"
+                placeholder="Workflow default"
+                class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+              />
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Sampler name</span>
+              <input
+                id="comfy-param-sampler"
+                type="text"
+                list="comfy-sampler-options"
+                spellcheck="false"
+                placeholder="Workflow default"
+                class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+              />
+              <datalist id="comfy-sampler-options">
+                <option value="euler"></option>
+                <option value="euler_a"></option>
+                <option value="euler_cfg_pp"></option>
+                <option value="euler_ancestral"></option>
+                <option value="euler_ancestral_cfg_pp"></option>
+                <option value="unipc"></option>
+                <option value="dpm_2"></option>
+                <option value="dpm_2_a"></option>
+                <option value="dpmpp_2m"></option>
+                <option value="dpmpp_2m_sde"></option>
+                <option value="dpmpp_sde"></option>
+                <option value="dpmpp_2m_sde_gpu"></option>
+                <option value="ipndm"></option>
+                <option value="ipndm_asgd"></option>
+                <option value="lcm"></option>
+                <option value="ddim"></option>
+                <option value="heun"></option>
+              </datalist>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Seed</span>
+              <input
+                id="comfy-param-seed"
+                type="number"
+                min="-1"
+                step="1"
+                value="-1"
+                title="-1 randomizes the seed for every generated image"
+                class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0 focus:border-light-primary dark:focus:border-dark-primary"
+              />
+            </label>
+          </div>
+        </div>
       </section>
 
       <!-- VIEW 2: DETAIL VIEW -->
@@ -731,7 +811,11 @@
                 id="detail-image"
                 src=""
                 alt="Selected gallery artwork"
-                class="w-full max-h-[560px] object-contain rounded-sm"
+                title="View full resolution"
+                role="button"
+                tabindex="0"
+                aria-label="View full resolution"
+                class="w-full max-h-[560px] object-contain rounded-sm cursor-zoom-in"
               />
             </div>
             <div class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
@@ -1115,6 +1199,24 @@
     class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-xl"
   >
     <span id="select-count" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">0 selected</span>
+    <button
+      id="select-all-btn"
+      type="button"
+      title="Select all visible images"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+    >
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">select_all</span>
+      <span>Select all</span>
+    </button>
+    <button
+      id="select-none-btn"
+      type="button"
+      title="Clear the selection"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+    >
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">deselect</span>
+      <span>Select none</span>
+    </button>
     <label class="flex items-center gap-gutter-xs">
       <span class="sr-only">Move selection to gallery</span>
       <select
@@ -1268,6 +1370,18 @@
         <span data-design-text-token="label-lg">Confirm</span>
       </button>
     </footer>
+  </dialog>
+
+  <!-- Full-resolution lightbox: click the detail-view image to open.
+       Esc or a click outside the image closes it. -->
+  <dialog
+    id="image-lightbox"
+    aria-label="Full-resolution image"
+    class="p-0 m-auto border-0 bg-transparent w-fit h-fit max-w-none max-h-none"
+  >
+    <div class="overflow-auto max-w-[92vw] max-h-[92vh] rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-2xl">
+      <img id="lightbox-image" src="" alt="" class="block max-w-none" />
+    </div>
   </dialog>
 
   <!-- ComfyUI generation results dialog -->
