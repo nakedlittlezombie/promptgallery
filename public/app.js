@@ -456,6 +456,7 @@
 
   function renderGallery() {
     const sorted = visibleItems();
+    const query = currentQuery();
 
     galleryCountBadge.textContent = sorted.length + (sorted.length === 1 ? ' item' : ' items');
     hideMiniPreview(); // cards are about to be rebuilt; any pending preview is stale
@@ -1700,11 +1701,11 @@
     openDirConfirmModal(entries.length, dirHandle.name, () => runAction(entries));
   }
 
-  // Fallback path: plain multi-file inputs (no webkitdirectory, so Chrome
-  // never shows its native folder-upload confirm). The selection is still
-  // confirmed by the in-app dialog above.
+  // Fallback path: webkitdirectory inputs for browsers without the File
+  // System Access API. Chrome's native folder-upload confirm is unavoidable
+  // there; the in-app dialog still follows the selection.
   directoryInput.addEventListener('change', (e) => {
-    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.name }));
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
     directoryInput.value = '';
     if (entries.length) openDirConfirmModal(entries.length, null, () => uploadDirectory(entries));
   });
@@ -1714,7 +1715,7 @@
     else generatedDirectoryInput.click();
   });
   generatedDirectoryInput.addEventListener('change', (e) => {
-    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.name }));
+    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
     generatedDirectoryInput.value = '';
     if (entries.length) openDirConfirmModal(entries.length, null, () => uploadGenerated(entries));
   });

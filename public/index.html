@@ -15,7 +15,7 @@
       }
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/app.css?v=5">
+  <link rel="stylesheet" href="/app.css?v=6">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Code+Pro:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
 </head>
@@ -156,18 +156,24 @@
             </button>
           </form>
 
-          <!-- Hidden file inputs (fallback only). No webkitdirectory: that
-               attribute makes Chrome show its native "Upload N files to this
-               site?" confirm, which we replace with the in-app dialog. -->
+          <!-- Hidden directory inputs (fallback for browsers without the
+               File System Access API, e.g. plain-HTTP LAN origins).
+               webkitdirectory is required for a real folder picker there;
+               Chrome's native "Upload N files?" confirm is unavoidable on
+               that path, and the in-app dialog still follows the selection. -->
           <input
             id="directory-input"
             type="file"
+            webkitdirectory
+            directory
             multiple
             class="sr-only"
           />
           <input
             id="generated-directory-input"
             type="file"
+            webkitdirectory
+            directory
             multiple
             class="sr-only"
           />
@@ -1484,6 +1490,6 @@
     </footer>
   </dialog>
 
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
 </body>
 </html>
