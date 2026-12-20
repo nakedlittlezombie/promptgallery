@@ -78,6 +78,14 @@ dialog::backdrop {
   @apply text-light-secondary-container dark:text-dark-secondary-container;
 }
 
+/* The dialog auto-focuses the heart when the lightbox opens; without this the
+   UA focus ring renders as a border around the icon (and around the stars on
+   keyboard navigation). The drop-shadow keeps both legible over any photo. */
+#lightbox-controls .fav-toggle:focus-visible,
+#lightbox-stars .rate-star:focus-visible {
+  outline: none;
+}
+
 /* Collapsible sidebar (desktop): #sidebar-wrap owns the layout slot and its
    width animates to 0 when collapsed; #sidebar escapes the clipped slot as a
    fixed flyout while it is open (classes added by app.js). No transform or

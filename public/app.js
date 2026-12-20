@@ -1499,7 +1499,6 @@
     syncDetailRating();
 
     renderExtraThumbnails(item);
-    renderDetailFilmstrip();
     updateDetailNav();
     if (detailView.hidden) galleryScrollTop = window.scrollY;
 
@@ -1507,6 +1506,10 @@
     trashView.hidden = true;
     comfyView.hidden = true;
     detailView.hidden = false;
+    // Render the filmstrip only now that the detail view is visible: the
+    // centering pass measures the active thumb against the strip's box, and
+    // every rect reads zero while the view is still hidden.
+    renderDetailFilmstrip();
     updateComfyGenerateVisibility();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }

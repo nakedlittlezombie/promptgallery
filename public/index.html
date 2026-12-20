@@ -811,27 +811,6 @@
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
               <span data-design-text-token="label-sm">Generate</span>
             </button>
-            <!-- COMPONENT: favorite-toggle (icon-only, borderless; acts on the
-                 image shown in the detail view) -->
-            <button
-              id="panel-fav-btn"
-              type="button"
-              class="fav-toggle inline-flex items-center justify-center h-10 w-10 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface"
-              aria-label="Favorite"
-              title="Toggle favorite"
-              aria-pressed="false"
-            >
-              <span id="panel-fav-icon" class="material-symbols-outlined !text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
-            </button>
-            <!-- COMPONENT: rating-stars (1–5 stars for the detail-view image;
-                 click a star to rate, click the current rating to clear; the
-                 buttons are built by app.js via makeRateStar) -->
-            <div
-              id="panel-rating"
-              class="flex items-center gap-[2px] shrink-0"
-              role="group"
-              aria-label="Rate image from 1 to 5 stars"
-            ></div>
             <!-- COMPONENT: slideshow (auto-advance the lightbox through the visible images;
                  arrow keys browse, Esc exits onto the last shown image) -->
             <div class="flex items-center gap-gutter-xs shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
@@ -880,16 +859,42 @@
           <!-- Left: Primary Image -->
           <div class="lg:col-span-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden">
             <div class="bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center p-gutter-md">
-              <img
-                id="detail-image"
-                src=""
-                alt="Selected gallery artwork"
-                title="View full resolution"
-                role="button"
-                tabindex="0"
-                aria-label="View full resolution"
-                class="w-full max-h-[560px] object-contain rounded-sm cursor-zoom-in"
-              />
+              <!-- The favorite heart and rating stars overlay the image itself
+                   (top-right / bottom-left), exactly like the gallery cards.
+                   The wrapper shrink-wraps the image so the overlays sit on its
+                   corners at any aspect ratio. -->
+              <div class="relative max-w-full min-w-0">
+                <img
+                  id="detail-image"
+                  src=""
+                  alt="Selected gallery artwork"
+                  title="View full resolution"
+                  role="button"
+                  tabindex="0"
+                  aria-label="View full resolution"
+                  class="max-w-full max-h-[560px] rounded-sm cursor-zoom-in"
+                />
+                <!-- COMPONENT: favorite-toggle (overlay on the image; acts on
+                     the detail-view image, styled like the gallery card heart) -->
+                <button
+                  id="panel-fav-btn"
+                  type="button"
+                  class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-6 h-6 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface drop-shadow transition-colors duration-state-change ease-state-change"
+                  aria-label="Favorite"
+                  title="Toggle favorite"
+                  aria-pressed="false"
+                >
+                  <span id="panel-fav-icon" class="material-symbols-outlined !text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
+                </button>
+                <!-- COMPONENT: rating-stars (overlay on the image, bottom-left;
+                     built by app.js via makeRateStar, same as the card strip) -->
+                <div
+                  id="panel-rating"
+                  class="absolute bottom-1 left-1 z-10 inline-flex items-center gap-[1px] drop-shadow"
+                  role="group"
+                  aria-label="Rate image from 1 to 5 stars"
+                ></div>
+              </div>
             </div>
             <div class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
               <span id="detail-dimensions" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
