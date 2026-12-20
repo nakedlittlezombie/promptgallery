@@ -811,40 +811,6 @@
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
               <span data-design-text-token="label-sm">Generate</span>
             </button>
-            <!-- COMPONENT: favorite-toggle (icon-only, borderless; sits left of the slideshow controls) -->
-            <button
-              id="detail-fav-btn"
-              type="button"
-              class="fav-toggle inline-flex items-center justify-center h-10 w-10 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-              aria-label="Favorite"
-              title="Toggle favorite"
-              aria-pressed="false"
-            >
-              <span id="detail-fav-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
-            </button>
-            <!-- COMPONENT: rating-stars (1–5 star rating; click a star to rate, click the current rating to clear) -->
-            <div
-              id="detail-rating"
-              class="flex items-center gap-[2px] shrink-0 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm h-10"
-              role="group"
-              aria-label="Rate image from 1 to 5 stars"
-            >
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="1" aria-label="Rate 1 star" title="1 star — click again to clear">
-                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="2" aria-label="Rate 2 stars" title="2 stars — click again to clear">
-                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="3" aria-label="Rate 3 stars" title="3 stars — click again to clear">
-                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="4" aria-label="Rate 4 stars" title="4 stars — click again to clear">
-                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="5" aria-label="Rate 5 stars" title="5 stars — click again to clear">
-                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-            </div>
             <!-- COMPONENT: slideshow (auto-advance the lightbox through the visible images;
                  arrow keys browse, Esc exits onto the last shown image) -->
             <div class="flex items-center gap-gutter-xs shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
@@ -862,7 +828,7 @@
                 id="slideshow-duration"
                 aria-label="Slideshow interval in seconds"
                 title="Time each image is shown during the slideshow"
-                class="h-10 bg-transparent px-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                class="h-10 bg-transparent px-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
               >
                 <option value="1">1</option>
                 <option value="2">2</option>
@@ -912,6 +878,14 @@
                 —
               </span>
             </div>
+            <!-- Filmstrip: navigate between the visible images; hovering a
+                 thumb opens the floating preview instantly (no delay). -->
+            <div
+              id="detail-filmstrip"
+              hidden
+              class="no-scrollbar px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-xs overflow-x-auto"
+              aria-label="Image filmstrip"
+            ></div>
           </div>
 
           <!-- Right: Prompt Codeblock + Copy + Extra Images Upload & Thumbnails -->
@@ -1464,15 +1438,45 @@
   </dialog>
 
   <!-- Full-resolution lightbox: click the detail-view image to open.
-       Esc or a click outside the image closes it. -->
+       Esc or a click outside the image closes it. Scrollbars are hidden but
+       the wheel still pans oversized images (see .no-scrollbar in input.css). -->
   <dialog
     id="image-lightbox"
     aria-label="Full-resolution image"
     class="p-0 m-auto border-0 bg-transparent w-fit h-fit max-w-none max-h-none"
   >
-    <div class="overflow-auto max-w-[92vw] max-h-[92vh] rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-2xl">
+    <div class="no-scrollbar overflow-auto max-w-[92vw] max-h-[92vh] rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-2xl">
       <img id="lightbox-image" src="" alt="" class="block max-w-none" />
     </div>
+    <!-- COMPONENT: floating favorite toggle, overlaid on the top-right of the
+         lightbox image. It acts on whichever image the lightbox is showing
+         (plain viewing, arrow-key browsing, or slideshow); the dark pill keeps
+         it legible over any photo. The rating stars sit on the image itself,
+         gallery-card style (#lightbox-stars, bottom-left). -->
+    <div
+      id="lightbox-controls"
+      class="absolute top-2 right-2 z-10 rounded-full bg-black/60 p-1 backdrop-blur-sm"
+    >
+      <button
+        id="detail-fav-btn"
+        type="button"
+        class="fav-toggle inline-flex items-center justify-center h-8 w-8 rounded-full text-white/75 transition-colors duration-state-change ease-state-change hover:bg-white/15 hover:text-white"
+        aria-label="Favorite"
+        title="Toggle favorite"
+        aria-pressed="false"
+      >
+        <span id="detail-fav-icon" class="material-symbols-outlined !text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
+      </button>
+    </div>
+    <!-- Rating stars, gallery-card style: small filled/outline icons directly
+         on the image (bottom-left), no background. Click a star to rate,
+         click the current value to clear. Built by app.js (makeRateStar). -->
+    <div
+      id="lightbox-stars"
+      class="absolute bottom-2 left-2 z-10 inline-flex items-center gap-[1px] drop-shadow"
+      role="group"
+      aria-label="Rate image from 1 to 5 stars"
+    ></div>
   </dialog>
 
   <!-- ComfyUI generation results dialog -->

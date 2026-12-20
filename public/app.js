@@ -122,6 +122,7 @@
   const lightboxImage = $('lightbox-image');
   const detailDimensions = $('detail-dimensions');
   const detailFilesize = $('detail-filesize');
+  const detailFilmstrip = $('detail-filmstrip');
   const detailTxtFilename = $('detail-txt-filename');
   const detailPromptText = $('detail-prompt-text');
   const copyPromptBtn = $('copy-prompt-btn');
@@ -129,8 +130,7 @@
   const copyPromptLabel = $('copy-prompt-label');
   const detailFavBtn = $('detail-fav-btn');
   const detailFavIcon = $('detail-fav-icon');
-  const detailRating = $('detail-rating');
-  const rateStars = Array.from(detailRating.querySelectorAll('.rate-star'));
+  const lightboxStarsBox = $('lightbox-stars');
   const slideshowBtn = $('detail-slideshow-btn');
   const slideshowDurationSelect = $('slideshow-duration');
   const detailDeleteBtn = $('detail-delete-btn');
@@ -536,14 +536,12 @@
         '<div class="relative w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
           '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" draggable="false" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
           '<button type="button" class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-6 h-6 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface drop-shadow transition-colors duration-state-change ease-state-change" aria-label="' + (fav ? 'Remove from favorites' : 'Add to favorites') + '" aria-pressed="' + fav + '">' +
-            '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">favorite</span>' +
+            '<span class="material-symbols-outlined !text-[12px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">favorite</span>' +
           '</button>' +
           '<span class="select-badge absolute top-1 left-1 z-10 flex items-center justify-center w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow" hidden aria-hidden="true">' +
             '<span class="material-symbols-outlined text-[14px]">check</span>' +
           '</span>' +
-          (item.rating > 0
-            ? '<span class="absolute bottom-1 left-1 z-10 inline-flex items-center gap-[1px] rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-1.5 py-0.5 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shadow" aria-hidden="true"><span class="material-symbols-outlined text-[13px]" style="font-variation-settings: \'FILL\' 1;">star</span>' + item.rating + '</span>'
-            : '') +
+          '<span class="rate-strip absolute bottom-1 left-1 z-10 inline-flex items-center gap-[1px] drop-shadow" role="group" aria-label="Rate image from 1 to 5 stars"></span>' +
         '</div>' +
         '<div class="flex items-center gap-gutter-xs overflow-hidden min-h-[32px]">' + strip + '</div>' +
       '</div>';
@@ -552,6 +550,16 @@
       e.stopPropagation();
       toggleFavorite(item.id);
     });
+    // Always-visible rating strip: click a star to rate, click the current
+    // value to clear — same interaction as the lightbox stars.
+    const rateStrip = card.querySelector('.rate-strip');
+    const cardStars = [];
+    for (let n = 1; n <= 5; n++) {
+      const b = makeRateStar(n, (k) => setRating(item.id, (item.rating || 0) === k ? 0 : k));
+      cardStars.push(b);
+      rateStrip.appendChild(b);
+    }
+    paintRateStrip(cardStars, item.rating || 0);
     card.querySelector('.select-badge').hidden = !(selectMode && selectedIds.has(item.id));
 
     // Mini child-image thumbs: hover 1s for the floating preview, click for its details.
@@ -590,18 +598,24 @@
     return card;
   }
 
-  // ---- Floating hover preview for mini child images (design: #mini-hover-preview) ----
+  // ---- Floating hover preview for mini child images + the detail filmstrip
+  // (design: #mini-hover-preview) ----
   const MINI_PREVIEW_DELAY = 1000; // show only after a sustained 1s hover
   const MINI_PREVIEW_HIDE_GRACE = 220; // let the pointer travel from thumb onto the preview
   let miniPreviewTimer = null;
   let miniPreviewHideTimer = null;
   let miniPreviewTarget = null;
 
-  function scheduleMiniPreview(item, img, extra) {
+  /** opts: { delay?, filmstrip? } — delay 0 shows the preview instantly;
+   *  filmstrip marks detail-strip previews, whose click navigates instead of
+   *  opening the child-image modal. */
+  function scheduleMiniPreview(item, img, extra, opts = {}) {
     clearTimeout(miniPreviewTimer);
     clearTimeout(miniPreviewHideTimer);
-    miniPreviewTarget = { item, img, extra };
-    miniPreviewTimer = setTimeout(showMiniPreview, MINI_PREVIEW_DELAY);
+    miniPreviewTarget = { item, img, extra, filmstrip: !!opts.filmstrip };
+    const delay = opts.delay === undefined ? MINI_PREVIEW_DELAY : opts.delay;
+    if (delay <= 0) showMiniPreview();
+    else miniPreviewTimer = setTimeout(showMiniPreview, delay);
   }
 
   function showMiniPreview() {
@@ -638,7 +652,9 @@
   miniPreview.addEventListener('click', () => {
     const t = miniPreviewTarget;
     hideMiniPreview();
-    if (t) openChildDetail(t.item, t.extra);
+    if (!t) return;
+    if (t.filmstrip) openDetail(t.item.id); // strip preview click navigates
+    else openChildDetail(t.item, t.extra);
   });
   window.addEventListener('scroll', () => {
     if (!miniPreview.hidden) hideMiniPreview();
@@ -686,35 +702,85 @@
     }
   }
 
+  /** The image the floating lightbox controls act on: whichever image the
+   *  lightbox is showing (arrow-key browsing or the slideshow may have moved
+   *  past the detail view's active item), else the active item. */
+  function lightboxItemId() {
+    return imageLightbox.open && slideshowCurrentId ? slideshowCurrentId : activeItemId;
+  }
+
   function syncDetailFav() {
-    const item = items.find((x) => x.id === activeItemId);
+    const item = items.find((x) => x.id === lightboxItemId());
     const fav = !!(item && item.favorite);
     detailFavBtn.setAttribute('aria-pressed', String(fav));
     detailFavIcon.style.fontVariationSettings = "'FILL' " + (fav ? 1 : 0);
   }
 
   detailFavBtn.addEventListener('click', () => {
-    if (activeItemId) toggleFavorite(activeItemId);
+    const id = lightboxItemId();
+    if (id) toggleFavorite(id);
   });
 
   // ---- Rating (1–5 stars; 0 = unrated) ----
-  const RATE_ON = 'text-light-secondary dark:text-dark-secondary';
+  // Stars render gallery-card style — small filled/outline icons directly on
+  // the image, no background — on gallery cards and on the lightbox image.
+  const RATE_ON = 'text-light-secondary-container dark:text-dark-secondary-container';
   const RATE_OFF = 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
 
   function currentRating() {
-    const item = items.find((x) => x.id === activeItemId);
+    const item = items.find((x) => x.id === lightboxItemId());
     return item ? (item.rating || 0) : 0;
   }
 
-  /** Paint n filled stars (actual rating, or a hover preview). */
-  function paintRatingStars(n) {
-    rateStars.forEach((btn, i) => {
-      const on = i < n;
+  /** One clickable 1–5 star button for a rating strip. */
+  function makeRateStar(n, onPick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rate-star inline-flex items-center justify-center transition-colors duration-state-change ease-state-change';
+    btn.dataset.star = String(n);
+    btn.setAttribute('aria-label', 'Rate ' + n + (n === 1 ? ' star' : ' stars'));
+    btn.title = n + (n === 1 ? ' star' : ' stars') + ' — click again to clear';
+    const icon = document.createElement('span');
+    icon.className = 'material-symbols-outlined !text-[12px]';
+    icon.style.fontVariationSettings = "'FILL' 0";
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = 'star';
+    btn.appendChild(icon);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation(); // a gallery-card star must not also open the detail view
+      onPick(n);
+    });
+    return btn;
+  }
+
+  /** Paints a strip's five stars for the given rating (0 = all outline). */
+  function paintRateStrip(btns, rating) {
+    btns.forEach((btn, i) => {
+      const on = i < rating;
       for (const cls of RATE_ON.split(' ')) btn.classList.toggle(cls, on);
       for (const cls of RATE_OFF.split(' ')) btn.classList.toggle(cls, !on);
       btn.querySelector('span').style.fontVariationSettings = "'FILL' " + (on ? 1 : 0);
       btn.setAttribute('aria-pressed', String(on));
     });
+  }
+
+  // The lightbox strip sits on the image itself and acts on whichever image
+  // the lightbox is showing.
+  const lightboxRateStars = [];
+  for (let n = 1; n <= 5; n++) {
+    const b = makeRateStar(n, (k) => {
+      const id = lightboxItemId();
+      if (!id) return;
+      setRating(id, currentRating() === k ? 0 : k); // clicking the current rating clears it
+    });
+    lightboxRateStars.push(b);
+    lightboxStarsBox.appendChild(b);
+  }
+  paintRatingStars(0);
+
+  /** Paint the lightbox strip for n stars. */
+  function paintRatingStars(n) {
+    paintRateStrip(lightboxRateStars, n);
   }
 
   function syncDetailRating() {
@@ -746,16 +812,6 @@
     }
   }
 
-  rateStars.forEach((btn) => {
-    const n = Number(btn.dataset.star);
-    btn.addEventListener('click', () => {
-      if (!activeItemId) return;
-      const cur = currentRating();
-      setRating(activeItemId, cur === n ? 0 : n); // clicking the current rating clears it
-    });
-    btn.addEventListener('mouseenter', () => paintRatingStars(n));
-  });
-  detailRating.addEventListener('mouseleave', syncDetailRating);
 
   // ---- Multi-select ----
   const SELECT_BTN_ACTIVE = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary';
@@ -894,9 +950,6 @@
   const FILTER_OFF = 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface';
 
   function renderFilters() {
-    const scope = view.type === 'gallery'
-      ? items.filter((i) => i.galleryId === view.id)
-      : items.filter((i) => !i.galleryId);
     filtersList.innerHTML = '';
     for (const def of FILTER_DEFS) {
       const on = activeFilters.has(def.id);
@@ -905,15 +958,12 @@
       btn.className = 'nav-view-btn flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-transparent font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ' + (on ? FILTER_ON : FILTER_OFF);
       btn.setAttribute('aria-pressed', String(on));
       btn.setAttribute('aria-label', (on ? 'Deselect filter: ' : 'Select filter: ') + def.label);
-      const count = scope.filter(def.match).length;
       const fill = on ? 1 : 0;
       let icons = '';
       for (let k = 0; k < (def.stars || 1); k++) {
-        icons += '<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: \'FILL\' ' + fill + ';" aria-hidden="true">' + def.icon + '</span>';
+        icons += '<span class="material-symbols-outlined !text-[16px]" style="font-variation-settings: \'FILL\' ' + fill + ';" aria-hidden="true">' + def.icon + '</span>';
       }
-      btn.innerHTML =
-        '<span class="flex items-center gap-[1px]">' + icons + '</span>' +
-        '<span class="font-mono text-mono-sm tabular-nums opacity-70">' + count + '</span>';
+      btn.innerHTML = '<span class="flex items-center gap-[1px]">' + icons + '</span>';
       btn.addEventListener('click', () => {
         if (activeFilters.has(def.id)) activeFilters.delete(def.id);
         else activeFilters.add(def.id);
@@ -1311,6 +1361,45 @@
     if (next) openDetail(next.id);
   }
 
+  // ---- Detail filmstrip ----
+  // Small thumbnails of every visible image, under the resolution/filesize
+  // row. Click navigates; hover opens the shared floating preview with no
+  // delay (the card child-image preview machinery in instant mode).
+  function renderDetailFilmstrip() {
+    const list = visibleItems();
+    detailFilmstrip.innerHTML = '';
+    if (list.length < 2) {
+      detailFilmstrip.hidden = true; // nothing to navigate between
+      return;
+    }
+    detailFilmstrip.hidden = false;
+    for (const it of list) {
+      const active = it.id === activeItemId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'filmstrip-thumb shrink-0 h-12 w-16 overflow-hidden rounded-sm border transition-opacity duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ' + (active
+        ? 'border-light-primary dark:border-dark-primary'
+        : 'border-light-outline-variant dark:border-dark-outline-variant opacity-60 hover:opacity-100');
+      btn.title = it.imageName;
+      btn.setAttribute('aria-label', 'View ' + it.imageName);
+      if (active) btn.setAttribute('aria-current', 'true');
+      const img = document.createElement('img');
+      img.src = it.thumbUrl || it.imageUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.draggable = false;
+      img.className = 'w-full h-full object-cover pointer-events-none';
+      btn.appendChild(img);
+      btn.addEventListener('click', () => {
+        hideMiniPreview();
+        openDetail(it.id);
+      });
+      btn.addEventListener('mouseenter', () => scheduleMiniPreview(it, btn, { imageUrl: it.imageUrl, thumbUrl: it.thumbUrl, name: it.imageName }, { delay: 0, filmstrip: true }));
+      btn.addEventListener('mouseleave', scheduleMiniPreviewHide);
+      detailFilmstrip.appendChild(btn);
+    }
+  }
+
   async function openDetail(id) {
     let item;
     try {
@@ -1348,6 +1437,7 @@
     syncDetailRating();
 
     renderExtraThumbnails(item);
+    renderDetailFilmstrip();
     updateDetailNav();
     if (detailView.hidden) galleryScrollTop = window.scrollY;
 
@@ -1367,8 +1457,13 @@
     if (!detailImage.getAttribute('src')) return;
     lightboxImage.src = detailImage.src;
     lightboxImage.alt = detailImage.alt;
+    // Outside a slideshow the lightbox opens on the active item; arrow-key
+    // browsing then moves slideshowCurrentId away from it.
+    if (!slideshowActive) slideshowCurrentId = activeItemId;
     if (typeof imageLightbox.showModal === 'function') imageLightbox.showModal();
     else imageLightbox.setAttribute('open', '');
+    syncDetailFav();
+    syncDetailRating();
   }
 
   function closeImageLightbox() {
@@ -1401,6 +1496,9 @@
     slideshowCurrentId = id;
     lightboxImage.src = item.imageUrl;
     lightboxImage.alt = item.imageName;
+    // The floating fav/rating controls follow the image being shown.
+    syncDetailFav();
+    syncDetailRating();
   }
 
   function slideshowSchedule() {
@@ -1426,6 +1524,7 @@
   function startSlideshow() {
     if (!activeItemId || visibleItems().length === 0) return;
     slideshowActive = true;
+    imageLightbox.classList.add('slideshow-fit'); // scale the image to fill the window
     slideshowShow(activeItemId);
     openImageLightbox();
     slideshowSchedule();
@@ -1434,6 +1533,7 @@
   function stopSlideshow() {
     clearTimeout(slideshowTimer);
     slideshowActive = false;
+    imageLightbox.classList.remove('slideshow-fit');
   }
 
   slideshowBtn.addEventListener('click', startSlideshow);
@@ -1446,12 +1546,24 @@
     if (slideshowActive) slideshowSchedule(); // apply the new interval immediately
   });
 
-  // Arrow keys browse while the lightbox is open. The detail-view handler
-  // stands down whenever a dialog is open, so the two never conflict.
+  // Keyboard while the lightbox is open: arrow keys browse, F toggles the
+  // favorite, 1–5 rate (pressing the current rating clears it). The
+  // detail-view handler stands down whenever a dialog is open, so the two
+  // never conflict.
   document.addEventListener('keydown', (e) => {
     if (!imageLightbox.open) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); slideshowStep(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); slideshowStep(1); }
+    else if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts (Ctrl+F etc.) alone
+    else if (e.key === 'f' || e.key === 'F') {
+      const id = lightboxItemId();
+      if (id) toggleFavorite(id);
+    } else if (e.key >= '1' && e.key <= '5') {
+      const id = lightboxItemId();
+      if (!id) return;
+      const n = Number(e.key);
+      setRating(id, currentRating() === n ? 0 : n);
+    }
   });
 
   // On any close (Esc, outside click): stop the slideshow and reopen the
@@ -1865,6 +1977,8 @@
   // "Upload N files to this site?" prompt; the input fallback keeps working
   // in browsers without the File System Access API) ----
   const UPLOADABLE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif', '.tif', '.tiff', '.txt']);
+  // Generated uploads accept images only — .txt sidecars belong to caption imports.
+  const GENERATED_IMAGE_EXTS = new Set([...UPLOADABLE_EXTS].filter((e) => e !== '.txt'));
 
   let dirConfirmAction = null;
 
@@ -1957,7 +2071,7 @@
     return out;
   }
 
-  async function pickDirectoryThenConfirm(runAction) {
+  async function pickDirectoryThenConfirm(runAction, imagesOnly = false) {
     if (!window.showDirectoryPicker) {
       directoryInput.click(); // fallback: plain multi-file input (in-app confirm follows)
       return;
@@ -1976,6 +2090,7 @@
       showToast('Could not read that folder', 'error');
       return;
     }
+    if (imagesOnly) entries = entries.filter((en) => GENERATED_IMAGE_EXTS.has(extOfPath(en.relPath)));
     if (!entries.length) {
       showToast('No images or .txt descriptions found in that folder', 'info');
       return;
@@ -1993,11 +2108,13 @@
   });
 
   uploadGeneratedBtn.addEventListener('click', () => {
-    if (window.showDirectoryPicker) pickDirectoryThenConfirm(uploadGenerated);
+    if (window.showDirectoryPicker) pickDirectoryThenConfirm(uploadGenerated, true);
     else generatedDirectoryInput.click();
   });
   generatedDirectoryInput.addEventListener('change', (e) => {
-    const entries = Array.from(e.target.files || []).map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+    const entries = Array.from(e.target.files || [])
+      .map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }))
+      .filter((en) => GENERATED_IMAGE_EXTS.has(extOfPath(en.relPath)));
     generatedDirectoryInput.value = '';
     if (entries.length) openDirConfirmModal(entries.length, null, () => uploadGenerated(entries));
   });
@@ -2328,7 +2445,8 @@
   });
 
   /**
-   * "Upload Generated": POST every selected file to /api/upload-generated.
+   * "Upload Generated": POST every selected image to /api/upload-generated
+   * (.txt sidecars and other non-images are filtered out before upload).
    * The server files each image as a child (extra) of the library item
    * whose prompt best matches the image's embedded SD prompt (>= 90%);
    * images without an SD prompt — or without a match — are ignored.
