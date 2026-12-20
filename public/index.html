@@ -372,12 +372,7 @@
           </button>
         </form>
 
-        <div class="flex items-center gap-gutter-xs px-gutter-sm pt-gutter-md pb-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">filter_alt</span>
-          <span class="font-label text-label-sm" data-design-text-token="label-sm">Filters</span>
-        </div>
-
-        <div id="filters-list" class="flex md:flex-col gap-gutter-xs" aria-label="View filters">
+        <div id="filters-list" class="mt-gutter-md flex md:flex-col gap-gutter-xs" aria-label="View filters">
           <!-- Populated dynamically by app.js: Favorites + 1–5 star filters -->
         </div>
 
@@ -769,10 +764,11 @@
               data-component-type="button"
               data-component-variant="with-icon"
               type="button"
-              class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              aria-label="Back to gallery"
+              title="Back to gallery"
+              class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
             >
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
-              <span data-design-text-token="label-lg">Back to gallery</span>
             </button>
             <div class="flex items-center gap-gutter-xs shrink-0" role="group" aria-label="Browse images">
               <button
@@ -815,15 +811,49 @@
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
               <span data-design-text-token="label-sm">Generate</span>
             </button>
+            <!-- COMPONENT: favorite-toggle (icon-only, borderless; sits left of the slideshow controls) -->
+            <button
+              id="detail-fav-btn"
+              type="button"
+              class="fav-toggle inline-flex items-center justify-center h-10 w-10 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              aria-label="Favorite"
+              title="Toggle favorite"
+              aria-pressed="false"
+            >
+              <span id="detail-fav-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
+            </button>
+            <!-- COMPONENT: rating-stars (1–5 star rating; click a star to rate, click the current rating to clear) -->
+            <div
+              id="detail-rating"
+              class="flex items-center gap-[2px] shrink-0 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm h-10"
+              role="group"
+              aria-label="Rate image from 1 to 5 stars"
+            >
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="1" aria-label="Rate 1 star" title="1 star — click again to clear">
+                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="2" aria-label="Rate 2 stars" title="2 stars — click again to clear">
+                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="3" aria-label="Rate 3 stars" title="3 stars — click again to clear">
+                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="4" aria-label="Rate 4 stars" title="4 stars — click again to clear">
+                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="5" aria-label="Rate 5 stars" title="5 stars — click again to clear">
+                <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+            </div>
             <!-- COMPONENT: slideshow (auto-advance the lightbox through the visible images;
                  arrow keys browse, Esc exits onto the last shown image) -->
-            <div class="flex items-center gap-gutter-xs shrink-0">
+            <div class="flex items-center gap-gutter-xs shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
               <button
                 id="detail-slideshow-btn"
                 type="button"
                 title="Start slideshow — arrow keys browse, Esc exits"
                 aria-label="Start slideshow"
-                class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                class="inline-flex items-center justify-center h-10 w-10 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
               >
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">slideshow</span>
               </button>
@@ -832,59 +862,28 @@
                 id="slideshow-duration"
                 aria-label="Slideshow interval in seconds"
                 title="Time each image is shown during the slideshow"
-                class="h-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+                class="h-10 bg-transparent px-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
               >
-                <option value="1">1s</option>
-                <option value="2">2s</option>
-                <option value="3" selected>3s</option>
-                <option value="4">4s</option>
-                <option value="5">5s</option>
-                <option value="6">6s</option>
-                <option value="7">7s</option>
-                <option value="8">8s</option>
-                <option value="9">9s</option>
-                <option value="10">10s</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3" selected>3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
               </select>
             </div>
-            <!-- COMPONENT: rating-stars (1–5 star rating; click a star to rate, click the current rating to clear) -->
-            <div
-              id="detail-rating"
-              class="flex items-center gap-[2px] shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm h-10"
-              role="group"
-              aria-label="Rate image from 1 to 5 stars"
-            >
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="1" aria-label="Rate 1 star" title="1 star — click again to clear">
-                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="2" aria-label="Rate 2 stars" title="2 stars — click again to clear">
-                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="3" aria-label="Rate 3 stars" title="3 stars — click again to clear">
-                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="4" aria-label="Rate 4 stars" title="4 stars — click again to clear">
-                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="5" aria-label="Rate 5 stars" title="5 stars — click again to clear">
-                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-              </button>
-            </div>
-            <button
-              id="detail-fav-btn"
-              type="button"
-              class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-              aria-pressed="false"
-            >
-              <span id="detail-fav-icon" class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
-              <span id="detail-fav-label" class="hidden sm:inline" data-design-text-token="label-lg">Favorite</span>
-            </button>
             <button
               id="detail-delete-btn"
               type="button"
-              class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-error dark:text-dark-error font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              aria-label="Delete image"
+              title="Delete image"
+              class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-error dark:text-dark-error transition-colors duration-state-change ease-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
             >
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
-              <span class="hidden sm:inline" data-design-text-token="label-lg">Delete</span>
             </button>
           </div>
         </div>

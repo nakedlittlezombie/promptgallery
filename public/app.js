@@ -129,7 +129,6 @@
   const copyPromptLabel = $('copy-prompt-label');
   const detailFavBtn = $('detail-fav-btn');
   const detailFavIcon = $('detail-fav-icon');
-  const detailFavLabel = $('detail-fav-label');
   const detailRating = $('detail-rating');
   const rateStars = Array.from(detailRating.querySelectorAll('.rate-star'));
   const slideshowBtn = $('detail-slideshow-btn');
@@ -692,7 +691,6 @@
     const fav = !!(item && item.favorite);
     detailFavBtn.setAttribute('aria-pressed', String(fav));
     detailFavIcon.style.fontVariationSettings = "'FILL' " + (fav ? 1 : 0);
-    detailFavLabel.textContent = fav ? 'Favorited' : 'Favorite';
   }
 
   detailFavBtn.addEventListener('click', () => {
@@ -886,11 +884,11 @@
 
   const FILTER_DEFS = [
     { id: 'favs', icon: 'favorite', label: 'Favorites', match: (i) => !!i.favorite },
-    { id: '1', icon: 'star', label: '1 star', match: (i) => (i.rating || 0) === 1 },
-    { id: '2', icon: 'star', label: '2 stars', match: (i) => (i.rating || 0) === 2 },
-    { id: '3', icon: 'star', label: '3 stars', match: (i) => (i.rating || 0) === 3 },
-    { id: '4', icon: 'star', label: '4 stars', match: (i) => (i.rating || 0) === 4 },
-    { id: '5', icon: 'star', label: '5 stars', match: (i) => (i.rating || 0) === 5 },
+    { id: '1', icon: 'star', stars: 1, label: '1 star', match: (i) => (i.rating || 0) === 1 },
+    { id: '2', icon: 'star', stars: 2, label: '2 stars', match: (i) => (i.rating || 0) === 2 },
+    { id: '3', icon: 'star', stars: 3, label: '3 stars', match: (i) => (i.rating || 0) === 3 },
+    { id: '4', icon: 'star', stars: 4, label: '4 stars', match: (i) => (i.rating || 0) === 4 },
+    { id: '5', icon: 'star', stars: 5, label: '5 stars', match: (i) => (i.rating || 0) === 5 },
   ];
   const FILTER_ON = 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary';
   const FILTER_OFF = 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface';
@@ -904,13 +902,17 @@
       const on = activeFilters.has(def.id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'nav-view-btn flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ' + (on ? FILTER_ON : FILTER_OFF);
+      btn.className = 'nav-view-btn flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-transparent font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ' + (on ? FILTER_ON : FILTER_OFF);
       btn.setAttribute('aria-pressed', String(on));
       btn.setAttribute('aria-label', (on ? 'Deselect filter: ' : 'Select filter: ') + def.label);
       const count = scope.filter(def.match).length;
+      const fill = on ? 1 : 0;
+      let icons = '';
+      for (let k = 0; k < (def.stars || 1); k++) {
+        icons += '<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: \'FILL\' ' + fill + ';" aria-hidden="true">' + def.icon + '</span>';
+      }
       btn.innerHTML =
-        '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (on ? 1 : 0) + ';" aria-hidden="true">' + def.icon + '</span>' +
-        '<span class="flex-1 text-left truncate">' + def.label + '</span>' +
+        '<span class="flex items-center gap-[1px]">' + icons + '</span>' +
         '<span class="font-mono text-mono-sm tabular-nums opacity-70">' + count + '</span>';
       btn.addEventListener('click', () => {
         if (activeFilters.has(def.id)) activeFilters.delete(def.id);
