@@ -1425,6 +1425,27 @@
       btn.addEventListener('mouseleave', scheduleMiniPreviewHide);
       detailFilmstrip.appendChild(btn);
     }
+    centerFilmstripOnActive();
+  }
+
+  /** Maps the mousewheel over the filmstrip to horizontal panning. Page
+   *  scrolling is left untouched when the strip fits (nothing to pan). */
+  detailFilmstrip.addEventListener('wheel', (e) => {
+    if (detailFilmstrip.hidden || detailFilmstrip.scrollWidth <= detailFilmstrip.clientWidth) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!delta) return;
+    e.preventDefault();
+    detailFilmstrip.scrollLeft += delta;
+  }, { passive: false });
+
+  /** Scrolls the filmstrip so the viewed image's thumb sits in the middle. */
+  function centerFilmstripOnActive() {
+    const active = detailFilmstrip.querySelector('[aria-current="true"]');
+    if (!active || detailFilmstrip.hidden) return;
+    const strip = detailFilmstrip.getBoundingClientRect();
+    const thumb = active.getBoundingClientRect();
+    const target = detailFilmstrip.scrollLeft + (thumb.left - strip.left) - (strip.width - thumb.width) / 2;
+    detailFilmstrip.scrollLeft = Math.max(0, target);
   }
 
   /** Upgrades the detail image to the item's full-resolution original once
