@@ -301,8 +301,35 @@
     <!-- Main Workspace -->
     <div class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col md:flex-row gap-gutter-lg items-start">
 
-      <!-- Sidebar: library / galleries / trash navigation -->
-      <aside id="sidebar" class="w-full md:w-60 shrink-0 md:sticky md:top-24 flex flex-col gap-gutter-xs" aria-label="Galleries and trash">
+      <!-- Sidebar: library / galleries / trash navigation.
+           #sidebar-wrap owns the layout slot (width animates to 0 when
+           collapsed); #sidebar becomes a fixed flyout while hovering the
+           left edge (see .sidebar-flyout in styles/input.css). -->
+      <div id="sidebar-wrap" class="w-full md:w-60 shrink-0 md:sticky md:top-24">
+      <aside id="sidebar" class="w-full md:w-60 flex flex-col gap-gutter-xs bg-light-surface dark:bg-dark-surface" aria-label="Galleries and trash">
+        <!-- Sidebar controls: collapse + pin open (desktop only) -->
+        <div class="hidden md:flex items-center justify-end gap-gutter-xs px-gutter-xs" id="sidebar-controls">
+          <button
+            id="sidebar-collapse-btn"
+            type="button"
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+            class="inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
+          </button>
+          <button
+            id="sidebar-pin-btn"
+            type="button"
+            title="Unpin sidebar"
+            aria-label="Unpin sidebar"
+            aria-pressed="true"
+            class="inline-flex items-center justify-center w-7 h-7 rounded text-light-primary dark:text-dark-primary transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <span id="sidebar-pin-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">push_pin</span>
+          </button>
+        </div>
+
         <!-- COMPONENT: button-with-icon (Main library) -->
         <button
           id="nav-library-btn"
@@ -345,6 +372,15 @@
           </button>
         </form>
 
+        <div class="flex items-center gap-gutter-xs px-gutter-sm pt-gutter-md pb-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">filter_alt</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Filters</span>
+        </div>
+
+        <div id="filters-list" class="flex md:flex-col gap-gutter-xs" aria-label="View filters">
+          <!-- Populated dynamically by app.js: Favorites + 1–5 star filters -->
+        </div>
+
         <button
           id="nav-trash-btn"
           data-component-id="button-with-icon"
@@ -371,6 +407,7 @@
           <span class="flex-1 text-left truncate" data-design-text-token="label-lg">ComfyUI</span>
         </button>
       </aside>
+      </div>
 
       <main class="flex-1 min-w-0 w-full">
 
@@ -413,16 +450,6 @@
             class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
           >
             <span id="select-mode-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
-          </button>
-          <button
-            id="pin-favs-btn"
-            type="button"
-            class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
-            aria-pressed="false"
-            title="Keep favorite images at the top"
-          >
-            <span id="pin-favs-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
-            <span class="hidden sm:inline" data-design-text-token="label-sm">Pin favorites</span>
           </button>
           <span id="gallery-count-badge" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
             0 items
@@ -788,13 +815,67 @@
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
               <span data-design-text-token="label-sm">Generate</span>
             </button>
+            <!-- COMPONENT: slideshow (auto-advance the lightbox through the visible images;
+                 arrow keys browse, Esc exits onto the last shown image) -->
+            <div class="flex items-center gap-gutter-xs shrink-0">
+              <button
+                id="detail-slideshow-btn"
+                type="button"
+                title="Start slideshow — arrow keys browse, Esc exits"
+                aria-label="Start slideshow"
+                class="inline-flex items-center justify-center h-10 w-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">slideshow</span>
+              </button>
+              <label for="slideshow-duration" class="sr-only">Slideshow interval in seconds</label>
+              <select
+                id="slideshow-duration"
+                aria-label="Slideshow interval in seconds"
+                title="Time each image is shown during the slideshow"
+                class="h-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+              >
+                <option value="1">1s</option>
+                <option value="2">2s</option>
+                <option value="3" selected>3s</option>
+                <option value="4">4s</option>
+                <option value="5">5s</option>
+                <option value="6">6s</option>
+                <option value="7">7s</option>
+                <option value="8">8s</option>
+                <option value="9">9s</option>
+                <option value="10">10s</option>
+              </select>
+            </div>
+            <!-- COMPONENT: rating-stars (1–5 star rating; click a star to rate, click the current rating to clear) -->
+            <div
+              id="detail-rating"
+              class="flex items-center gap-[2px] shrink-0 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm h-10"
+              role="group"
+              aria-label="Rate image from 1 to 5 stars"
+            >
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="1" aria-label="Rate 1 star" title="1 star — click again to clear">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="2" aria-label="Rate 2 stars" title="2 stars — click again to clear">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="3" aria-label="Rate 3 stars" title="3 stars — click again to clear">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="4" aria-label="Rate 4 stars" title="4 stars — click again to clear">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+              <button type="button" class="rate-star inline-flex items-center justify-center w-6 h-6 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary" data-star="5" aria-label="Rate 5 stars" title="5 stars — click again to clear">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              </button>
+            </div>
             <button
               id="detail-fav-btn"
               type="button"
               class="fav-toggle inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:border-light-secondary dark:hover:border-dark-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
               aria-pressed="false"
             >
-              <span id="detail-fav-icon" class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">star</span>
+              <span id="detail-fav-icon" class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 0;" aria-hidden="true">favorite</span>
               <span id="detail-fav-label" class="hidden sm:inline" data-design-text-token="label-lg">Favorite</span>
             </button>
             <button
@@ -1098,6 +1179,11 @@
   </div>
 
   <!-- Floating notification stack (bottom-right): upload banner on top, generation progress below -->
+  <!-- Left-edge hover magnet: re-opens the collapsed sidebar flyout (desktop only; visibility toggled by app.js) -->
+  <div id="sidebar-edge" hidden class="group fixed left-0 top-0 bottom-0 w-3 z-40 flex items-center justify-center">
+    <span class="material-symbols-outlined text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-0 group-hover:opacity-70 transition-opacity duration-state-change" aria-hidden="true">chevron_right</span>
+  </div>
+
   <div id="floating-notifications" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-gutter-sm pointer-events-none">
   <div
     id="upload-status-banner"

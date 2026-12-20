@@ -194,6 +194,7 @@ function publicItem(item, { withSdMeta = false } = {}) {
     fileCreatedAt: item.fileCreatedAt || null,
     galleryId: item.galleryId || null,
     favorite: !!item.favorite,
+    rating: item.rating || 0,
     imageCount: 1 + extras.length,
     deletedAt: item.deletedAt || null,
     thumbUrl: '/media/thumbs/' + item.id + (item.thumbExt || item.ext),
@@ -513,6 +514,7 @@ function registerLibraryUploadRoutes(base, st, mode) {
           fileCreatedAt: await readImageCreatedAt(buf),
           galleryId: targetGalleryId,
           favorite: false,
+          rating: 0,
           deletedAt: null,
           extras: [],
         });
@@ -781,6 +783,19 @@ function registerLibraryCrudRoutes(base, st) {
     const item = st.data.items.find((i) => i.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Item not found' });
     item.favorite = !!(req.body && req.body.favorite);
+    await st.save();
+    res.json(publicItem(item));
+  });
+
+  /** Set a 1–5 star rating; 0 clears the rating. */
+  app.post(base + '/items/:id/rating', async (req, res) => {
+    const item = st.data.items.find((i) => i.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    const rating = req.body && req.body.rating;
+    if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
+      return res.status(400).json({ error: 'Rating must be an integer between 0 and 5' });
+    }
+    item.rating = rating;
     await st.save();
     res.json(publicItem(item));
   });

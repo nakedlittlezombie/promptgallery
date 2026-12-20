@@ -95,12 +95,17 @@
   const galleriesList = $('galleries-list');
   const newGalleryForm = $('new-gallery-form');
   const newGalleryInput = $('new-gallery-input');
+  const sidebarWrap = $('sidebar-wrap');
+  const sidebar = $('sidebar');
+  const sidebarEdge = $('sidebar-edge');
+  const sidebarPinBtn = $('sidebar-pin-btn');
+  const sidebarPinIcon = $('sidebar-pin-icon');
+  const sidebarCollapseBtn = $('sidebar-collapse-btn');
+  const filtersList = $('filters-list');
 
   const sortSelect = $('sort-select');
   const sortDirBtn = $('sort-dir-btn');
   const sortDirIcon = $('sort-dir-icon');
-  const pinFavsBtn = $('pin-favs-btn');
-  const pinFavsIcon = $('pin-favs-icon');
 
   const trashGrid = $('trash-grid');
   const trashEmpty = $('trash-empty');
@@ -125,6 +130,10 @@
   const detailFavBtn = $('detail-fav-btn');
   const detailFavIcon = $('detail-fav-icon');
   const detailFavLabel = $('detail-fav-label');
+  const detailRating = $('detail-rating');
+  const rateStars = Array.from(detailRating.querySelectorAll('.rate-star'));
+  const slideshowBtn = $('detail-slideshow-btn');
+  const slideshowDurationSelect = $('slideshow-duration');
   const detailDeleteBtn = $('detail-delete-btn');
   const detailSdCard = $('detail-sd-card');
   const detailPromptCard = $('detail-prompt-card');
@@ -212,11 +221,11 @@
   let view = { type: 'library', id: null }; // library | gallery | trash
   let sortKey = 'upload';   // upload | created | size | images
   let sortDir = 'desc';     // desc | asc
-  let pinFavs = false;
   let activeItemId = null;
   let activeExtra = null;
   let selectMode = false;
   const selectedIds = new Set();
+  const activeFilters = new Set(); // sidebar view filters: 'favs' | '1'–'5', OR-combined
 
   // ---- Section (Caption / Prompt): each section talks to its own library ----
   let section = 'caption'; // caption | civai
@@ -435,12 +444,26 @@
     }
   }
 
+  /** Sidebar filters combine with OR; an empty selection matches everything. */
+  function matchesFilters(item) {
+    if (activeFilters.size === 0) return true;
+    for (const f of activeFilters) {
+      if (f === 'favs') {
+        if (item.favorite) return true;
+      } else if ((item.rating || 0) === Number(f)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function visibleItems() {
     const query = currentQuery();
     const base = view.type === 'gallery'
       ? items.filter((item) => item.galleryId === view.id)
       : items.filter((item) => !item.galleryId);
     const filtered = base.filter((item) => {
+      if (!matchesFilters(item)) return false;
       if (!query) return true;
       return (
         item.imageName.toLowerCase().includes(query) ||
@@ -449,9 +472,7 @@
     });
 
     const dir = sortDir === 'asc' ? 1 : -1;
-    const sorted = filtered.slice().sort((a, b) => (sortValue(a) - sortValue(b)) * dir);
-    if (pinFavs) sorted.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
-    return sorted;
+    return filtered.slice().sort((a, b) => (sortValue(a) - sortValue(b)) * dir);
   }
 
   function renderGallery() {
@@ -464,7 +485,10 @@
 
     if (sorted.length === 0) {
       galleryEmpty.hidden = false;
-      if (query) {
+      if (activeFilters.size > 0) {
+        galleryEmptyTitle.textContent = 'No images match the filters';
+        galleryEmptyText.textContent = 'Deselect one or more filters in the sidebar.';
+      } else if (query) {
         galleryEmptyTitle.textContent = 'No matching prompts';
         galleryEmptyText.textContent = 'Try clearing the filter.';
       } else if (view.type === 'gallery') {
@@ -513,11 +537,14 @@
         '<div class="relative w-full aspect-[4/3] rounded-sm bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">' +
           '<img src="' + escapeHtml(item.thumbUrl) + '" alt="' + escapeHtml(item.imageName) + '" loading="lazy" draggable="false" class="w-full h-full object-cover transition-transform duration-surface-enter group-hover:scale-[1.02]" />' +
           '<button type="button" class="fav-toggle absolute top-1 right-1 z-10 inline-flex items-center justify-center w-6 h-6 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface drop-shadow transition-colors duration-state-change ease-state-change" aria-label="' + (fav ? 'Remove from favorites' : 'Add to favorites') + '" aria-pressed="' + fav + '">' +
-            '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">star</span>' +
+            '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (fav ? 1 : 0) + ';" aria-hidden="true">favorite</span>' +
           '</button>' +
           '<span class="select-badge absolute top-1 left-1 z-10 flex items-center justify-center w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow" hidden aria-hidden="true">' +
             '<span class="material-symbols-outlined text-[14px]">check</span>' +
           '</span>' +
+          (item.rating > 0
+            ? '<span class="absolute bottom-1 left-1 z-10 inline-flex items-center gap-[1px] rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-1.5 py-0.5 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shadow" aria-hidden="true"><span class="material-symbols-outlined text-[13px]" style="font-variation-settings: \'FILL\' 1;">star</span>' + item.rating + '</span>'
+            : '') +
         '</div>' +
         '<div class="flex items-center gap-gutter-xs overflow-hidden min-h-[32px]">' + strip + '</div>' +
       '</div>';
@@ -672,6 +699,66 @@
     if (activeItemId) toggleFavorite(activeItemId);
   });
 
+  // ---- Rating (1–5 stars; 0 = unrated) ----
+  const RATE_ON = 'text-light-secondary dark:text-dark-secondary';
+  const RATE_OFF = 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
+
+  function currentRating() {
+    const item = items.find((x) => x.id === activeItemId);
+    return item ? (item.rating || 0) : 0;
+  }
+
+  /** Paint n filled stars (actual rating, or a hover preview). */
+  function paintRatingStars(n) {
+    rateStars.forEach((btn, i) => {
+      const on = i < n;
+      for (const cls of RATE_ON.split(' ')) btn.classList.toggle(cls, on);
+      for (const cls of RATE_OFF.split(' ')) btn.classList.toggle(cls, !on);
+      btn.querySelector('span').style.fontVariationSettings = "'FILL' " + (on ? 1 : 0);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function syncDetailRating() {
+    paintRatingStars(currentRating());
+  }
+
+  async function setRating(id, rating) {
+    const item = items.find((x) => x.id === id);
+    if (!item || (item.rating || 0) === rating) return;
+    const prev = item.rating || 0;
+    item.rating = rating;
+    renderGallery();
+    renderFilters();
+    syncDetailRating();
+    try {
+      const res = await fetch(libUrl('/api/items/' + encodeURIComponent(id) + '/rating'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: rating }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (err) {
+      item.rating = prev;
+      renderGallery();
+      renderFilters();
+      syncDetailRating();
+      console.error('Failed to update rating:', err);
+      showToast('Could not update rating', 'error');
+    }
+  }
+
+  rateStars.forEach((btn) => {
+    const n = Number(btn.dataset.star);
+    btn.addEventListener('click', () => {
+      if (!activeItemId) return;
+      const cur = currentRating();
+      setRating(activeItemId, cur === n ? 0 : n); // clicking the current rating clears it
+    });
+    btn.addEventListener('mouseenter', () => paintRatingStars(n));
+  });
+  detailRating.addEventListener('mouseleave', syncDetailRating);
+
   // ---- Multi-select ----
   const SELECT_BTN_ACTIVE = 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary';
 
@@ -797,6 +884,48 @@
     });
   }
 
+  const FILTER_DEFS = [
+    { id: 'favs', icon: 'favorite', label: 'Favorites', match: (i) => !!i.favorite },
+    { id: '1', icon: 'star', label: '1 star', match: (i) => (i.rating || 0) === 1 },
+    { id: '2', icon: 'star', label: '2 stars', match: (i) => (i.rating || 0) === 2 },
+    { id: '3', icon: 'star', label: '3 stars', match: (i) => (i.rating || 0) === 3 },
+    { id: '4', icon: 'star', label: '4 stars', match: (i) => (i.rating || 0) === 4 },
+    { id: '5', icon: 'star', label: '5 stars', match: (i) => (i.rating || 0) === 5 },
+  ];
+  const FILTER_ON = 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary';
+  const FILTER_OFF = 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface';
+
+  function renderFilters() {
+    const scope = view.type === 'gallery'
+      ? items.filter((i) => i.galleryId === view.id)
+      : items.filter((i) => !i.galleryId);
+    filtersList.innerHTML = '';
+    for (const def of FILTER_DEFS) {
+      const on = activeFilters.has(def.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nav-view-btn flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded border border-transparent font-label text-label-sm transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ' + (on ? FILTER_ON : FILTER_OFF);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', (on ? 'Deselect filter: ' : 'Select filter: ') + def.label);
+      const count = scope.filter(def.match).length;
+      btn.innerHTML =
+        '<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: \'FILL\' ' + (on ? 1 : 0) + ';" aria-hidden="true">' + def.icon + '</span>' +
+        '<span class="flex-1 text-left truncate">' + def.label + '</span>' +
+        '<span class="font-mono text-mono-sm tabular-nums opacity-70">' + count + '</span>';
+      btn.addEventListener('click', () => {
+        if (activeFilters.has(def.id)) activeFilters.delete(def.id);
+        else activeFilters.add(def.id);
+        if (view.type === 'trash' || view.type === 'comfyui') {
+          setView('library'); // filters only apply to the gallery views
+          return;
+        }
+        renderFilters();
+        renderGallery();
+      });
+      filtersList.appendChild(btn);
+    }
+  }
+
   function renderSidebar() {
     navLibraryCount.textContent = String(items.filter((i) => !i.galleryId).length);
     setActiveNav(navLibraryBtn, view.type === 'library');
@@ -813,6 +942,7 @@
     navTrashCount.textContent = String(trashItems.length);
     setActiveNav(navTrashBtn, view.type === 'trash');
     setActiveNav(navComfyBtn, view.type === 'comfyui');
+    renderFilters();
   }
 
   function buildGalleryRow(g) {
@@ -1057,7 +1187,6 @@
     try {
       localStorage.setItem('promptgallery-sort', sortKey);
       localStorage.setItem('promptgallery-sort-dir', sortDir);
-      localStorage.setItem('promptgallery-pin-favs', pinFavs ? '1' : '0');
     } catch (e) {}
   }
 
@@ -1066,11 +1195,6 @@
     sortDirIcon.textContent = desc ? 'arrow_downward' : 'arrow_upward';
     sortDirBtn.setAttribute('aria-label', 'Sort direction: ' + (desc ? 'descending' : 'ascending'));
     sortDirBtn.title = desc ? 'Descending — newest / largest first' : 'Ascending — oldest / smallest first';
-  }
-
-  function updatePinFavsBtn() {
-    pinFavsBtn.setAttribute('aria-pressed', String(pinFavs));
-    pinFavsIcon.style.fontVariationSettings = "'FILL' " + (pinFavs ? 1 : 0);
   }
 
   sortSelect.addEventListener('change', () => {
@@ -1084,11 +1208,88 @@
     persistSortPrefs();
     renderGallery();
   });
-  pinFavsBtn.addEventListener('click', () => {
-    pinFavs = !pinFavs;
-    updatePinFavsBtn();
-    persistSortPrefs();
-    renderGallery();
+
+  // ---- Sidebar: collapse, left-edge hover flyout, pin open (desktop) ----
+  const DESKTOP_MQ = window.matchMedia('(min-width: 768px)');
+  let sidebarPinned = true;
+  let sidebarFlyoutOpen = false;
+  let sidebarFlyoutTimer = 0;
+  // Tailwind classes for the flyout surface; kept in JS so the theme
+  // override pass (buildThemeCss) applies to them like any other utility.
+  const FLYOUT_CLASSES = ['sidebar-flyout', 'open', 'border-r', 'border-light-outline-variant', 'dark:border-dark-outline-variant'];
+
+  function sidebarCollapsed() {
+    return !sidebarPinned && DESKTOP_MQ.matches;
+  }
+
+  function openSidebarFlyout() {
+    if (!sidebarCollapsed() || sidebarFlyoutOpen) return;
+    sidebarFlyoutOpen = true;
+    clearTimeout(sidebarFlyoutTimer);
+    for (const cls of FLYOUT_CLASSES) sidebar.classList.add(cls);
+  }
+
+  function closeSidebarFlyout() {
+    if (!sidebarFlyoutOpen) return;
+    sidebarFlyoutOpen = false;
+    clearTimeout(sidebarFlyoutTimer);
+    for (const cls of FLYOUT_CLASSES) sidebar.classList.remove(cls);
+  }
+
+  /** Grace period so the pointer can travel from the edge strip onto the flyout. */
+  function scheduleSidebarFlyoutClose() {
+    if (!sidebarFlyoutOpen) return;
+    clearTimeout(sidebarFlyoutTimer);
+    sidebarFlyoutTimer = setTimeout(closeSidebarFlyout, 300);
+  }
+
+  function applySidebar() {
+    const collapsed = sidebarCollapsed();
+    sidebarWrap.classList.toggle('sidebar-collapsed', collapsed);
+    sidebarEdge.hidden = !collapsed;
+    if (!collapsed) closeSidebarFlyout();
+  }
+
+  function updateSidebarPinBtn() {
+    const label = sidebarPinned ? 'Unpin sidebar' : 'Pin sidebar open';
+    sidebarPinBtn.setAttribute('aria-pressed', String(sidebarPinned));
+    sidebarPinBtn.title = label;
+    sidebarPinBtn.setAttribute('aria-label', label);
+    sidebarPinIcon.style.fontVariationSettings = "'FILL' " + (sidebarPinned ? 1 : 0);
+    for (const cls of ['text-light-primary', 'dark:text-dark-primary']) sidebarPinBtn.classList.toggle(cls, sidebarPinned);
+    for (const cls of ['text-light-on-surface-variant', 'dark:text-dark-on-surface-variant']) sidebarPinBtn.classList.toggle(cls, !sidebarPinned);
+  }
+
+  function persistSidebarPin() {
+    try {
+      localStorage.setItem('promptgallery-sidebar-pinned', sidebarPinned ? '1' : '0');
+    } catch (e) {}
+  }
+
+  sidebarPinBtn.addEventListener('click', () => {
+    sidebarPinned = !sidebarPinned;
+    persistSidebarPin();
+    if (!sidebarPinned) closeSidebarFlyout();
+    applySidebar();
+    updateSidebarPinBtn();
+  });
+
+  sidebarCollapseBtn.addEventListener('click', () => {
+    sidebarPinned = false;
+    persistSidebarPin();
+    closeSidebarFlyout();
+    applySidebar();
+    updateSidebarPinBtn();
+  });
+
+  sidebarEdge.addEventListener('mouseenter', openSidebarFlyout);
+  sidebarEdge.addEventListener('click', openSidebarFlyout);
+  sidebarEdge.addEventListener('mouseleave', scheduleSidebarFlyoutClose);
+  sidebar.addEventListener('mouseenter', () => clearTimeout(sidebarFlyoutTimer));
+  sidebar.addEventListener('mouseleave', scheduleSidebarFlyoutClose);
+  DESKTOP_MQ.addEventListener('change', applySidebar);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSidebarFlyout();
   });
 
   // ---- Detail view ----
@@ -1142,6 +1343,7 @@
     detailSdBtn.hidden = sdPrimary || !item.sdMeta;
     if (sdPrimary) renderDetailSdCard(item);
     syncDetailFav();
+    syncDetailRating();
 
     renderExtraThumbnails(item);
     updateDetailNav();
@@ -1181,6 +1383,84 @@
   });
   imageLightbox.addEventListener('click', (e) => {
     if (e.target === imageLightbox) closeImageLightbox();
+  });
+
+  // ---- Slideshow: auto-advance the lightbox through the visible images ----
+  // Started from the detail view; arrow keys browse (wrapping), Esc or an
+  // outside click exits and the detail view reopens on the last shown image.
+  let slideshowTimer = 0;
+  let slideshowActive = false;
+  let slideshowCurrentId = null;
+  let slideshowDuration = 3; // seconds per image
+
+  function slideshowShow(id) {
+    const item = items.find((x) => x.id === id);
+    if (!item) return;
+    slideshowCurrentId = id;
+    lightboxImage.src = item.imageUrl;
+    lightboxImage.alt = item.imageName;
+  }
+
+  function slideshowSchedule() {
+    clearTimeout(slideshowTimer);
+    slideshowTimer = setTimeout(slideshowAdvance, slideshowDuration * 1000);
+  }
+
+  function slideshowAdvance() {
+    if (!slideshowActive) return;
+    slideshowStep(1);
+  }
+
+  function slideshowStep(delta) {
+    const list = visibleItems();
+    if (list.length === 0) return;
+    let idx = list.findIndex((x) => x.id === slideshowCurrentId);
+    if (idx < 0) idx = 0;
+    else idx = (idx + delta + list.length) % list.length; // wrap around
+    slideshowShow(list[idx].id);
+    if (slideshowActive) slideshowSchedule();
+  }
+
+  function startSlideshow() {
+    if (!activeItemId || visibleItems().length === 0) return;
+    slideshowActive = true;
+    slideshowShow(activeItemId);
+    openImageLightbox();
+    slideshowSchedule();
+  }
+
+  function stopSlideshow() {
+    clearTimeout(slideshowTimer);
+    slideshowActive = false;
+  }
+
+  slideshowBtn.addEventListener('click', startSlideshow);
+
+  slideshowDurationSelect.addEventListener('change', () => {
+    const n = Math.min(10, Math.max(1, parseInt(slideshowDurationSelect.value, 10) || 3));
+    slideshowDuration = n;
+    slideshowDurationSelect.value = String(n);
+    try { localStorage.setItem('promptgallery-slideshow-duration', String(n)); } catch (e) {}
+    if (slideshowActive) slideshowSchedule(); // apply the new interval immediately
+  });
+
+  // Arrow keys browse while the lightbox is open. The detail-view handler
+  // stands down whenever a dialog is open, so the two never conflict.
+  document.addEventListener('keydown', (e) => {
+    if (!imageLightbox.open) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); slideshowStep(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); slideshowStep(1); }
+  });
+
+  // On any close (Esc, outside click): stop the slideshow and reopen the
+  // detail view on whichever image was shown last.
+  imageLightbox.addEventListener('close', () => {
+    const lastId = slideshowCurrentId;
+    const wasSlideshow = slideshowActive;
+    stopSlideshow();
+    if (!wasSlideshow || !lastId || lastId === activeItemId) return;
+    if (detailView.hidden) return;
+    openDetail(lastId);
   });
 
   function showGallery() {
@@ -2229,13 +2509,21 @@
     if (['upload', 'created', 'size', 'images'].includes(s)) sortKey = s;
     const d = localStorage.getItem('promptgallery-sort-dir');
     if (d === 'asc' || d === 'desc') sortDir = d;
-    pinFavs = localStorage.getItem('promptgallery-pin-favs') === '1';
+    const sd = parseInt(localStorage.getItem('promptgallery-slideshow-duration'), 10);
+    if (sd >= 1 && sd <= 10) {
+      slideshowDuration = sd;
+      slideshowDurationSelect.value = String(sd);
+    }
+    const pinned = localStorage.getItem('promptgallery-sidebar-pinned');
+    if (pinned !== null) sidebarPinned = pinned === '1';
+    localStorage.removeItem('promptgallery-pin-favs'); // removed "pin favorites" feature
     const sec = localStorage.getItem('promptgallery-section');
     if (sec === 'civiai') section = 'civiai';
   } catch (e) {}
   sortSelect.value = sortKey;
   updateSortDirBtn();
-  updatePinFavsBtn();
+  updateSidebarPinBtn();
+  applySidebar();
   updateSectionTabs();
 
   // ---- Auth ----

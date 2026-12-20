@@ -42,9 +42,50 @@ dialog::backdrop {
   @apply bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant;
 }
 
-/* Favorite / pin-favorites toggles (toggled by app.js via aria-pressed) */
+/* Favorite toggles (toggled by app.js via aria-pressed) */
 .fav-toggle[aria-pressed='true'] {
   @apply text-light-secondary dark:text-dark-secondary;
+}
+
+/* Collapsible sidebar (desktop): #sidebar-wrap owns the layout slot and its
+   width animates to 0 when collapsed; #sidebar escapes the clipped slot as a
+   fixed flyout while it is open (classes added by app.js). No transform or
+   filter on the wrapper, so the fixed flyout is not clipped by overflow. */
+@media (min-width: 768px) {
+  #sidebar-wrap {
+    transition: width 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  #sidebar-wrap.sidebar-collapsed {
+    width: 0;
+    overflow: hidden;
+    margin-right: -24px; /* cancel the workspace flex gap while collapsed */
+  }
+
+  #sidebar.sidebar-flyout {
+    position: fixed;
+    left: 0;
+    top: 4.5rem; /* sit just under the sticky header */
+    bottom: 0;
+    z-index: 60;
+    width: 15rem;
+    overflow-y: auto;
+    box-shadow: 8px 0 24px rgba(2, 6, 23, 0.18);
+    transform: translateX(-102%);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  #sidebar.sidebar-flyout.open {
+    transform: translateX(0);
+  }
+
+  /* The sticky wrapper is its own stacking context: while the flyout is open,
+     raise the wrapper so the flyout's z-index is not trapped inside it —
+     otherwise positioned page content later in tree order (e.g. the gallery
+     section) paints over the flyout and swallows its hit tests. */
+  #sidebar-wrap:has(#sidebar.sidebar-flyout) {
+    z-index: 60;
+  }
 }
 
 /* Centered result toast: base centering + enter/exit motion (toggled by app.js) */
