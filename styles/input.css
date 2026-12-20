@@ -45,20 +45,15 @@ dialog::backdrop {
   display: none; /* Chrome/Safari */
 }
 
-/* Slideshow: scale the shown image to fill the lightbox window (contained)
-   instead of native size; plain lightbox viewing keeps native size + panning.
-   Scoped to the image frame by id so the floating fav/star overlays keep
-   their natural size (a `> div` selector would stretch them to 92vw×92vh
-   and swallow clicks meant for the image). */
-#image-lightbox.slideshow-fit #lightbox-frame {
-  width: 92vw;
-  height: 92vh;
-}
-
+/* Slideshow: scale the shown image to fit the lightbox window instead of
+   native size; plain lightbox viewing keeps native size + panning. The cap
+   goes on the image itself (minus the frame's 1px border) so the frame
+   shrink-wraps the visible pixels: the dialog is w-fit, so the floating
+   fav/star overlays (anchored to the dialog) sit on the image corners
+   instead of on a stretched 92vw×92vh panel. */
 #image-lightbox.slideshow-fit #lightbox-image {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  max-width: calc(92vw - 2px);
+  max-height: calc(92vh - 2px);
 }
 
 /* Sidebar nav active state (toggled by app.js via aria-current) */

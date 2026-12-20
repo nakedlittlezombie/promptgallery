@@ -1592,7 +1592,7 @@
   function startSlideshow() {
     if (!activeItemId || visibleItems().length === 0) return;
     slideshowActive = true;
-    imageLightbox.classList.add('slideshow-fit'); // scale the image to fill the window
+    imageLightbox.classList.add('slideshow-fit'); // scale the image to fit the window
     slideshowShow(activeItemId);
     openImageLightbox();
     slideshowSchedule();
