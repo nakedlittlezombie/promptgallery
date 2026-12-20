@@ -81,6 +81,16 @@ dialog::backdrop {
   outline: none;
 }
 
+/* The detail image is a button (tabindex=0) so Enter/Space open the
+   lightbox; closing it with Esc restores focus to the image and, since the
+   last interaction was a keyboard one, the UA :focus-visible ring draws a
+   stray selection border around the photo (Tab-focusing the image does the
+   same). Hide the ring — the image stays focusable and keyboard-operable. */
+#detail-image:focus,
+#detail-image:focus-visible {
+  outline: none;
+}
+
 /* Collapsible sidebar (desktop): #sidebar-wrap owns the layout slot and its
    width animates to 0 when collapsed; #sidebar escapes the clipped slot as a
    fixed flyout while it is open (classes added by app.js). No transform or
