@@ -130,6 +130,9 @@
   const copyPromptLabel = $('copy-prompt-label');
   const detailFavBtn = $('detail-fav-btn');
   const detailFavIcon = $('detail-fav-icon');
+  const panelFavBtn = $('panel-fav-btn');
+  const panelFavIcon = $('panel-fav-icon');
+  const panelRatingBox = $('panel-rating');
   const lightboxStarsBox = $('lightbox-stars');
   const slideshowBtn = $('detail-slideshow-btn');
   const slideshowDurationSelect = $('slideshow-duration');
@@ -709,16 +712,27 @@
     return imageLightbox.open && slideshowCurrentId ? slideshowCurrentId : activeItemId;
   }
 
-  function syncDetailFav() {
-    const item = items.find((x) => x.id === lightboxItemId());
+  /** Paints one heart button from an item's favorite flag. */
+  function paintFavHeart(btn, icon, item) {
     const fav = !!(item && item.favorite);
-    detailFavBtn.setAttribute('aria-pressed', String(fav));
-    detailFavIcon.style.fontVariationSettings = "'FILL' " + (fav ? 1 : 0);
+    btn.setAttribute('aria-pressed', String(fav));
+    icon.style.fontVariationSettings = "'FILL' " + (fav ? 1 : 0);
+  }
+
+  // Both hearts follow their own target: the lightbox heart tracks whichever
+  // image the lightbox is showing, the detail-toolbar heart the active item.
+  function syncDetailFav() {
+    paintFavHeart(detailFavBtn, detailFavIcon, items.find((x) => x.id === lightboxItemId()));
+    paintFavHeart(panelFavBtn, panelFavIcon, items.find((x) => x.id === activeItemId));
   }
 
   detailFavBtn.addEventListener('click', () => {
     const id = lightboxItemId();
     if (id) toggleFavorite(id);
+  });
+
+  panelFavBtn.addEventListener('click', () => {
+    if (activeItemId) toggleFavorite(activeItemId);
   });
 
   // ---- Rating (1–5 stars; 0 = unrated) ----
@@ -732,8 +746,10 @@
     return item ? (item.rating || 0) : 0;
   }
 
-  /** One clickable 1–5 star button for a rating strip. */
-  function makeRateStar(n, onPick) {
+  /** One clickable 1–5 star button for a rating strip. iconClass sets the
+   *  star size ('!text-[12px]' on cards; '!text-[16px]' on the detail
+   *  toolbar and lightbox, where the stars match the heart). */
+  function makeRateStar(n, onPick, iconClass) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'rate-star inline-flex items-center justify-center transition-colors duration-state-change ease-state-change';
@@ -741,7 +757,7 @@
     btn.setAttribute('aria-label', 'Rate ' + n + (n === 1 ? ' star' : ' stars'));
     btn.title = n + (n === 1 ? ' star' : ' stars') + ' — click again to clear';
     const icon = document.createElement('span');
-    icon.className = 'material-symbols-outlined !text-[12px]';
+    icon.className = 'material-symbols-outlined ' + (iconClass || '!text-[12px]');
     icon.style.fontVariationSettings = "'FILL' 0";
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = 'star';
@@ -765,27 +781,36 @@
   }
 
   // The lightbox strip sits on the image itself and acts on whichever image
-  // the lightbox is showing.
+  // the lightbox is showing; the detail-toolbar strip acts on the active
+  // item. Both use 16px stars to match their hearts.
   const lightboxRateStars = [];
   for (let n = 1; n <= 5; n++) {
     const b = makeRateStar(n, (k) => {
       const id = lightboxItemId();
       if (!id) return;
       setRating(id, currentRating() === k ? 0 : k); // clicking the current rating clears it
-    });
+    }, '!text-[16px]');
     lightboxRateStars.push(b);
     lightboxStarsBox.appendChild(b);
   }
-  paintRatingStars(0);
-
-  /** Paint the lightbox strip for n stars. */
-  function paintRatingStars(n) {
-    paintRateStrip(lightboxRateStars, n);
+  const panelRateStars = [];
+  for (let n = 1; n <= 5; n++) {
+    const b = makeRateStar(n, (k) => {
+      const item = items.find((x) => x.id === activeItemId);
+      if (!item) return;
+      setRating(item.id, (item.rating || 0) === k ? 0 : k); // clicking the current rating clears it
+    }, '!text-[16px]');
+    panelRateStars.push(b);
+    panelRatingBox.appendChild(b);
   }
 
   function syncDetailRating() {
-    paintRatingStars(currentRating());
+    const lb = items.find((x) => x.id === lightboxItemId());
+    paintRateStrip(lightboxRateStars, lb ? lb.rating || 0 : 0);
+    const pn = items.find((x) => x.id === activeItemId);
+    paintRateStrip(panelRateStars, pn ? pn.rating || 0 : 0);
   }
+  syncDetailRating();
 
   async function setRating(id, rating) {
     const item = items.find((x) => x.id === id);
@@ -1394,10 +1419,22 @@
         hideMiniPreview();
         openDetail(it.id);
       });
-      btn.addEventListener('mouseenter', () => scheduleMiniPreview(it, btn, { imageUrl: it.imageUrl, thumbUrl: it.thumbUrl, name: it.imageName }, { delay: 0, filmstrip: true }));
+      // The preview is tiny — use the cached thumbnail, never the full-res
+      // original, so hovering the strip can't stall the detail image load.
+      btn.addEventListener('mouseenter', () => scheduleMiniPreview(it, btn, { imageUrl: it.thumbUrl || it.imageUrl, thumbUrl: it.thumbUrl, name: it.imageName }, { delay: 0, filmstrip: true }));
       btn.addEventListener('mouseleave', scheduleMiniPreviewHide);
       detailFilmstrip.appendChild(btn);
     }
+  }
+
+  /** Upgrades the detail image to the item's full-resolution original once
+   *  it loads; the activeItemId guard skips stale swaps after navigation. */
+  function loadFullResolution(item) {
+    const full = new Image();
+    full.onload = () => {
+      if (activeItemId === item.id) detailImage.src = item.imageUrl;
+    };
+    full.src = item.imageUrl;
   }
 
   async function openDetail(id) {
@@ -1418,8 +1455,12 @@
 
     detailTitle.textContent = item.imageName;
     detailSubtitle.textContent = item.width + ' \u00d7 ' + item.height;
-    detailImage.src = item.imageUrl;
+    // Show the (usually cached) thumbnail immediately, then swap in the
+    // full-resolution original once it has downloaded and decoded — huge
+    // originals would otherwise leave the image blank for seconds.
+    detailImage.src = item.thumbUrl || item.imageUrl;
     detailImage.alt = item.imageName;
+    loadFullResolution(item);
     detailDimensions.textContent = item.width + ' \u00d7 ' + item.height + ' px';
     detailFilesize.textContent = item.bytesLabel;
     detailTxtFilename.textContent = item.txtName || 'Prompt';
@@ -1455,7 +1496,10 @@
   // click outside the image closes it.
   function openImageLightbox() {
     if (!detailImage.getAttribute('src')) return;
-    lightboxImage.src = detailImage.src;
+    // Always target the full-resolution original — the detail image may
+    // still be showing its thumbnail placeholder while the original loads.
+    const item = items.find((x) => x.id === lightboxItemId());
+    lightboxImage.src = (item && item.imageUrl) || detailImage.src;
     lightboxImage.alt = detailImage.alt;
     // Outside a slideshow the lightbox opens on the active item; arrow-key
     // browsing then moves slideshowCurrentId away from it.

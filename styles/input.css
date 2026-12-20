@@ -46,8 +46,11 @@ dialog::backdrop {
 }
 
 /* Slideshow: scale the shown image to fill the lightbox window (contained)
-   instead of native size; plain lightbox viewing keeps native size + panning. */
-#image-lightbox.slideshow-fit > div {
+   instead of native size; plain lightbox viewing keeps native size + panning.
+   Scoped to the image frame by id so the floating fav/star overlays keep
+   their natural size (a `> div` selector would stretch them to 92vw×92vh
+   and swallow clicks meant for the image). */
+#image-lightbox.slideshow-fit #lightbox-frame {
   width: 92vw;
   height: 92vh;
 }
@@ -68,8 +71,9 @@ dialog::backdrop {
   @apply text-light-secondary dark:text-dark-secondary;
 }
 
-/* The lightbox's floating controls sit on a dark pill, so the pressed-favorite
-   accent uses the brighter container tones (out-specifies the rule above). */
+/* The lightbox heart floats directly on the photo (no pill background), so
+   the pressed-favorite accent uses the brighter container tones for
+   legibility (out-specifies the rule above). */
 #lightbox-controls .fav-toggle[aria-pressed='true'] {
   @apply text-light-secondary-container dark:text-dark-secondary-container;
 }
